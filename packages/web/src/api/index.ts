@@ -16,6 +16,7 @@ import { sales } from "./routes/sales";
 import { reports } from "./routes/reports";
 import { campaigns } from "./routes/campaigns";
 import { suppliersRoute } from "./routes/suppliers";
+import { workspace } from "./routes/workspace-config";
 import { agenda } from "./routes/agenda";
 import { d2d } from "./routes/d2d";
 import { fleet } from "./routes/fleet";
@@ -49,6 +50,7 @@ export const router = {
   reports,
   campaigns,
   suppliersRoute,
+  workspace,
   agenda,
   incentives: incentivesRoutes,
   notifications: notificationsRoute,

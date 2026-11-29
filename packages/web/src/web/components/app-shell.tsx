@@ -1,6 +1,6 @@
 import { useState, useEffect, type ReactNode } from "react";
-import { Link, useLocation } from "wouter";
-import { LogOut, Menu, X, Sun, Moon, Mail, Pin, PinOff, ChevronRight, LayoutGrid } from "lucide-react";
+import { Link, useLocation, useSearch } from "wouter";
+import { LogOut, Menu, X, Sun, Moon, Mail, Pin, PinOff, ChevronRight, LayoutGrid, SlidersHorizontal } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { authClient } from "../lib/auth";
 import { useMe } from "../queries/me";
@@ -8,7 +8,9 @@ import { ROLE_LABEL } from "../lib/labels";
 import { Avatar, Credit } from "./ui/kit";
 import { NotificationsBell } from "./notifications-bell";
 
-import { AREAS, canView, groupsForArea, navigationForPath } from "../lib/work-areas";
+import { areaLink, canView, workspaceGroups, workspaceNavigation } from "../lib/work-areas";
+import { SETTINGS_PATH } from "../../api/shared/workspace-config";
+import { useWorkspaceConfig } from "../queries/workspace";
 import type { Permissions, Role } from "../../api/permissions";
 export type { Role, Permissions };
 /** O logotipo tem duas versoes: a de tema claro (letras azul-escuras) e a de
@@ -91,10 +93,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [openGroup, setOpenGroup] = useState<string | null>(null);
 
   const chooser = loc === "/";
-  const activeNav = navigationForPath(loc);
-  const area = AREAS.find((area) => area.id === activeNav?.area);
-  const groups = area ? groupsForArea(area.id, permissions) : [];
-  const activeGroup = activeNav?.group ?? null;
+  const search = useSearch();
+  const config = useWorkspaceConfig();
+  const { area, item: activeItem } = workspaceNavigation(loc, search, config);
+  const groups = area ? workspaceGroups(config, area, permissions) : [];
+  const activeGroup = groups.find((g) => g.items.some((i) => i.to === activeItem?.to))?.group ?? null;
 
   useEffect(() => {
     setOpenGroup(activeGroup);
@@ -160,13 +163,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           {wide && "Mudar de área"}
         </Link>
         {area && wide && <div className="label-mono px-3 pt-5 pb-1 !text-ink-2">{area.label}</div>}
+        {role === "admin" && area?.id === "definicoes" && <Link className="btn mt-2 w-full justify-start !text-left" to={SETTINGS_PATH} title="Áreas e tipos de venda" onClick={() => setOpen(false)}><SlidersHorizontal size={16} className="shrink-0" />{wide && "Áreas e tipos de venda"}</Link>}
+        {area && (area.parentId || config.areas.some((a) => a.parentId === area.id)) && <Link to={areaLink("/", area.parentId ?? area.id)} className="btn mt-2 w-full justify-start" title="Subáreas" onClick={() => setOpen(false)}><LayoutGrid size={16} />{wide && "Subáreas"}</Link>}
         {groups.map((g) => {
           const items = g.items;
           const GIcon = g.icon;
           const isOpen = openGroup === g.group;
           const hasActive = activeGroup === g.group;
           return (
-            <div key={g.group} className="mt-1.5 first:mt-2">
+            <div key={`${g.area}-${g.group}-${g.items[0]?.to}`} className="mt-1.5 first:mt-2">
               {/* Titulo do grupo: botao que abre/fecha a lista de paginas.
                   No rail recolhido mostra so o icone; ao clicar, o rail
                   expande-se (setHovering) e o grupo abre. */}
@@ -193,12 +198,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <div className={`grid transition-all duration-200 ${isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
                   <div className="overflow-hidden" inert={!isOpen}>
                     {items.map((i) => {
-                      const active = activeNav?.item.to === i.to;
+                      const active = activeItem?.to === i.to;
                       const Icon = i.icon;
                       return (
                         <Link
                           key={i.to}
-                          to={i.to}
+                          to={area ? areaLink(i.to, area.id) : i.to}
                           aria-current={active ? "page" : undefined}
                           onClick={() => setOpen(false)}
                           className={`group relative mb-0.5 flex min-h-9 items-center gap-3 rounded-[9px] py-1.5 pl-9 pr-3 text-[13px] leading-snug transition ${active ? "bg-volt/10 font-medium text-volt" : "text-ink-2 hover:bg-surface hover:text-ink"}`}

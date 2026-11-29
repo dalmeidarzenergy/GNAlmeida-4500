@@ -1,5 +1,8 @@
+import { saleSupplierKey, typeIdOf } from "../../api/shared/workspace-config";
+import { areaLink, salesContext } from "../lib/work-areas";
+import { useWorkspace } from "../queries/workspace";
 import { useMemo, useRef, useState } from "react";
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Download, FileSpreadsheet, Loader2, Upload, XCircle } from "lucide-react";
 import { PageHeader, Empty, Field, Tabs, Stat, Progress } from "../components/ui/kit";
 import { useMe } from "../queries/me";
@@ -7,14 +10,14 @@ import { useEmployeeOptions } from "../queries/hr";
 import { useClients, useImportSales, useOrders } from "../queries/sales";
 import { useCustomSuppliers, useSupplierOverrides } from "../queries/suppliers";
 import { errMsg, fmtDate } from "../lib/format";
-import { SERVICE_LABELS } from "../../api/shared/client-forms";
+import { SERVICE_LABELS, SUPPLIER } from "../../api/shared/client-forms";
 import { autoMap, toIsoDate, downloadTemplate, labelOf, prepareRow, readWorkbook, targets, type Prepared, type Sheet } from "../lib/sale-import";
 
 const CHUNK = 100;
 const REQUIRED = ["name", "nif", "contact"];
 type Result = { row: number; ok: boolean; error?: string; number?: string; newClient?: boolean; updated?: boolean };
 /** Venda que a linha vai atualizar: uma venda já registada (mesmo CPE/CUI) ou uma linha anterior do ficheiro. */
-type Match = { number?: string; line?: number; service: string | null } | null;
+type Match = { number?: string; line?: number; service: string | null; typeId: string | null } | null;
 
 const todayLisbon = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Lisbon" });
 const contractKey = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, "").toUpperCase() : "");
@@ -28,6 +31,13 @@ export default function SalesImportPage() {
   const importer = useImportSales();
   const input = useRef<HTMLInputElement>(null);
 
+  const workspace = useWorkspace();
+  const config = workspace.data?.config;
+  const search = useSearch();
+  const area = config && salesContext(search, config);
+  const backLink = area ? areaLink("/vendas", area.id) : "/vendas";
+  const [defaultSupplier, setDefaultSupplier] = useState(SUPPLIER);
+  const [defaultTypeId, setDefaultTypeId] = useState("");
   const [fileName, setFileName] = useState("");
   const [sheets, setSheets] = useState<Sheet[]>([]);
   const [sheetIdx, setSheetIdx] = useState(0);
@@ -48,48 +58,59 @@ export default function SalesImportPage() {
   const customSuppliers = useCustomSuppliers().data;
   const { removed: removedSuppliers, renamed: renamedSuppliers } = useSupplierOverrides();
 
-  const prepared = useMemo<Prepared[]>(() => {
-    if (!sheet) return [];
-    const opts = { defaultService, defaultSellerId, employees, today: todayLisbon(), customSuppliers, removedSuppliers, renamedSuppliers };
+  const parsed = useMemo<Prepared[]>(() => {
+    if (!sheet || !config) return [];
+    const opts = { defaultService, defaultSellerId, employees, today: todayLisbon(), customSuppliers, removedSuppliers, renamedSuppliers, config, defaultSupplier, fixedSupplier: area?.supplier, defaultTypeId };
     return sheet.rows.map((r, i) => prepareRow(r, mapping, sheet.lines[i], opts));
-  }, [sheet, mapping, defaultService, defaultSellerId, employees, customSuppliers, removedSuppliers, renamedSuppliers]);
+  }, [sheet, mapping, defaultService, defaultSellerId, employees, customSuppliers, removedSuppliers, renamedSuppliers, config, defaultSupplier, area?.supplier, defaultTypeId]);
 
   /**
    * Para cada linha, a venda que vai ser atualizada, com as mesmas regras da importação: a mais recente com o mesmo CPE ou CUI,
    * exceto se as duas tiverem número de contrato e forem diferentes (aí é uma venda nova).
    */
   const matches = useMemo<Match[]>(() => {
-    type Known = { number?: string; line?: number; service: string | null; contract: string };
+    type Known = { number?: string; line?: number; service: string | null; contract: string; rank: number; typeId: string | null };
+    const byNumber = new Map<string, Known>();
     const byMeter = new Map<string, Known[]>();
     const add = (key: string, k: Known) => byMeter.set(key, [k, ...(byMeter.get(key) ?? [])]);
-    const keysOf = (d: Record<string, unknown> | null | undefined) =>
+    const keysOf = (d: Record<string, unknown> | null | undefined, supplier: string) =>
       (["cpe", "cui"] as const).flatMap((k) => {
         const v = d?.[k];
-        return typeof v === "string" && v ? [`${k}:${v}`] : [];
+        return typeof v === "string" && v ? [JSON.stringify([saleSupplierKey(supplier), k, v])] : [];
       });
-    // A lista de vendas vem da mais recente para a mais antiga; juntam-se da mais antiga para a mais recente.
-    for (const o of [...(orders.data ?? [])].reverse()) {
-      for (const key of keysOf(o.details)) add(key, { number: o.number, service: o.service, contract: contractKey(o.details?.contractNumber) });
+    const list = orders.data ?? [];
+    const numberKey = (supplier: string, number: string) => JSON.stringify([saleSupplierKey(supplier), number]);
+    for (const [rank, o] of list.entries()) {
+      const known = { number: o.number, service: o.service, contract: contractKey(o.details?.contractNumber), rank, typeId: typeIdOf(o.details) };
+      byNumber.set(numberKey(o.supplier, o.number), known);
+      for (const key of keysOf(o.details, o.supplier)) add(key, known);
     }
-    return prepared.map((p) => {
+    return parsed.map((p) => {
       const contract = contractKey(p.details.contractNumber);
-      const keys = keysOf(p.details);
-      let m: Known | null = null;
-      for (const key of keys) m ??= (byMeter.get(key) ?? []).find((k) => !contract || !k.contract || k.contract === contract) ?? null;
-      if (!p.error) {
+      const keys = keysOf(p.details, p.supplier);
+      const candidates = keys.flatMap((key) => byMeter.get(key) ?? []).filter((k) => !contract || !k.contract || k.contract === contract);
+      const m = p.saleNumber ? byNumber.get(numberKey(p.supplier, p.saleNumber)) : candidates.sort((a, b) => a.rank - b.rank)[0];
+      const archivedType = config?.types.some((t) => t.id === p.typeId && t.archived);
+      if (!p.error && (!p.saleNumber || m) && (!archivedType || m?.typeId === p.typeId)) {
         if (m) {
-          // A venda atualizada fica com o contrato e os contadores desta linha.
           if (contract) m.contract = contract;
           if (!(m.service && p.serviceAuto)) m.service = p.service;
+          if (p.typeId) m.typeId = p.typeId;
           for (const key of keys) if (!(byMeter.get(key) ?? []).includes(m)) add(key, m);
         } else {
-          const k: Known = { line: p.row, service: p.service, contract };
+          const k: Known = { line: p.row, service: p.service, contract, rank: -p.row, typeId: p.typeId ?? null };
           for (const key of keys) add(key, k);
         }
       }
-      return m ? { number: m.number, line: m.line, service: m.service } : null;
+      return m ? { number: m.number, line: m.line, service: m.service, typeId: m.typeId } : null;
     });
-  }, [prepared, orders.data]);
+  }, [parsed, orders.data, config?.types]);
+  const prepared = parsed.map((p, i) => {
+    const match = matches[i];
+    if (!p.error && p.saleNumber && !match && orders.isSuccess) return { ...p, error: "N.º de venda não encontrado neste comercializador." };
+    if (!p.error && config?.types.some((t) => t.id === p.typeId && t.archived) && match?.typeId !== p.typeId) return { ...p, error: "Tipo de venda arquivado: só pode ser mantido em vendas que já o tenham." };
+    return p;
+  });
   const matchOf = new Map(prepared.map((p, i) => [p.row, matches[i]]));
 
   const ok = prepared.filter((p) => !p.error);
@@ -113,10 +134,10 @@ export default function SalesImportPage() {
       const s = await readWorkbook(f);
       if (!s.length) throw new Error("O ficheiro não tem dados (é preciso uma linha de cabeçalho com os nomes das colunas).");
       // Abre a folha com mais colunas reconhecidas.
-      const best = s.map((x, i) => [autoMap(x.headers).filter(Boolean).length, i]).sort((a, b) => b[0] - a[0])[0][1];
+      const best = s.map((x, i) => [autoMap(x.headers, config).filter(Boolean).length, i]).sort((a, b) => b[0] - a[0])[0][1];
       setSheets(s);
       setSheetIdx(best);
-      setMapping(autoMap(s[best].headers));
+      setMapping(autoMap(s[best].headers, config));
       setFileName(f.name);
       setView("todas");
     } catch (e) {
@@ -129,7 +150,7 @@ export default function SalesImportPage() {
 
   function pickSheet(i: number) {
     setSheetIdx(i);
-    setMapping(autoMap(sheets[i].headers));
+    setMapping(autoMap(sheets[i].headers, config));
   }
 
   function setColumn(i: number, key: string | null) {
@@ -141,6 +162,7 @@ export default function SalesImportPage() {
     const rows = ok.map((p) => ({
       row: p.row,
       service: p.service ?? "LUZ",
+      saleNumber: p.saleNumber, supplier: p.supplier, typeId: p.typeId,
       details: p.details,
       sellerId: p.seller?.id ?? 0,
       statusDate: p.statusDate,
@@ -152,7 +174,7 @@ export default function SalesImportPage() {
     setProgress({ done: 0, total: rows.length });
     try {
       for (let i = 0; i < rows.length; i += CHUNK) {
-        const res = await importer.mutateAsync({ rows: rows.slice(i, i + CHUNK) });
+        const res = await importer.mutateAsync({ rows: rows.slice(i, i + CHUNK), areaId: area?.id });
         all.push(...res);
         setProgress({ done: Math.min(i + CHUNK, rows.length), total: rows.length });
       }
@@ -171,19 +193,19 @@ export default function SalesImportPage() {
     setImportError(null);
   }
 
-  if (me.data && me.data.role !== "admin") {
+  if (me.data && (me.data.role !== "admin" || !me.data.permissions.vendas?.edit)) {
     return (
       <div>
         <PageHeader eyebrow="Vendas" title="Importar Excel" />
-        <div className="card"><Empty title="Sem acesso" text="Só o administrador pode importar vendas." /></div>
+        <div className="card"><Empty title="Sem acesso" text="Só administradores com permissão para editar vendas podem importar." /></div>
       </div>
     );
   }
 
   const header = (
-    <PageHeader eyebrow="Vendas" title="Importar Excel">
-      <Link href="/vendas" className="btn"><ArrowLeft size={15} /> Voltar às vendas</Link>
-      <button type="button" className="btn" onClick={() => downloadTemplate(customSuppliers, { removed: removedSuppliers, renamed: renamedSuppliers })}><Download size={15} /> Descarregar modelo</button>
+    <PageHeader eyebrow="Vendas" title="Importar Excel" subtitle={area?.supplier ?? undefined}>
+      <Link href={backLink} className="btn"><ArrowLeft size={15} /> Voltar às vendas</Link>
+      <button type="button" className="btn" disabled={!config} onClick={() => downloadTemplate(customSuppliers, { removed: removedSuppliers, renamed: renamedSuppliers }, config, area?.supplier ?? defaultSupplier)}><Download size={15} /> Descarregar modelo</button>
     </PageHeader>
   );
 
@@ -210,7 +232,7 @@ export default function SalesImportPage() {
           </div>
         )}
         <div className="flex flex-wrap gap-2">
-          <Link href="/vendas" className="btn btn-primary">Ver vendas</Link>
+          <Link href={backLink} className="btn btn-primary">Ver vendas</Link>
           <Link href="/clientes" className="btn">Ver clientes</Link>
           <button type="button" className="btn" onClick={reset}>Importar outro ficheiro</button>
         </div>
@@ -244,7 +266,7 @@ export default function SalesImportPage() {
         {!sheet && (
           <p className="mt-3 text-[12.5px] text-ink-3">
             Pode usar o seu próprio Excel (a app tenta reconhecer as colunas e pode acertá-las a seguir) ou descarregar o modelo, com as colunas e os valores aceites.
-            Se já existir uma venda com o mesmo CPE ou CUI, essa venda é atualizada em vez de se criar outra, a não ser que o número de contrato seja diferente.
+            Dentro do mesmo comercializador, se já existir uma venda com o mesmo CPE ou CUI, essa venda é atualizada em vez de se criar outra, a não ser que o número de contrato seja diferente.
           </p>
         )}
       </div>
@@ -278,7 +300,7 @@ export default function SalesImportPage() {
                     </div>
                     <select aria-label={`Campo da coluna ${h}`} className="input mt-1.5 h-9 text-[12.5px]" value={mapping[i] ?? ""} onChange={(e) => setColumn(i, e.target.value || null)}>
                       <option value="">— Não importar —</option>
-                      {targets(customSuppliers, { removed: removedSuppliers, renamed: renamedSuppliers }).map((t) => <option key={t.key} value={t.key}>{t.label}{REQUIRED.includes(t.key) ? " *" : ""}</option>)}
+                      {targets(customSuppliers, { removed: removedSuppliers, renamed: renamedSuppliers }, config).map((t) => <option key={t.key} value={t.key}>{t.label}{REQUIRED.includes(t.key) ? " *" : ""}</option>)}
                     </select>
                   </div>
                 );
@@ -291,6 +313,8 @@ export default function SalesImportPage() {
             )}
 
             <div className="mt-5 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
+              <Field label="Comercializador quando a célula está vazia">{area?.supplier ? <input className="input" readOnly value={area.supplier} /> : <select className="input" value={defaultSupplier} onChange={(e) => setDefaultSupplier(e.target.value)}>{config?.suppliers.map((s) => <option key={s}>{s}</option>)}</select>}</Field>
+              <Field label="Tipo de venda quando a célula está vazia"><select className="input" value={defaultTypeId} onChange={(e) => setDefaultTypeId(e.target.value)}><option value="">Manter o atual / sem classificação</option>{config?.types.filter((t) => !t.archived).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></Field>
               <Field label={mapped.has("service") ? "Serviço quando a célula está vazia" : "Serviço das vendas"}>
                 <select aria-label="Serviço por defeito" className="input" value={defaultService} onChange={(e) => setDefaultService(e.target.value)}>
                   <option value="auto">Detetar pelo CPE / CUI (CPE = LUZ, CUI = GÁS, os dois = DUAL)</option>
@@ -325,7 +349,7 @@ export default function SalesImportPage() {
               <div className="max-h-[520px] overflow-auto">
                 <table className="tbl">
                   <thead className="sticky top-0 z-10 bg-surface">
-                    <tr><th>Linha</th><th>Situação</th><th>Cliente</th><th>Serviço</th><th>Vendedor</th><th>Data</th><th>Estado</th><th>CPE / CUI</th></tr>
+                    <tr><th>Linha</th><th>Situação</th><th>Cliente</th><th>Comercializador / Serviço</th><th>Tipo de venda</th><th>Vendedor</th><th>Data</th><th>Estado</th><th>CPE / CUI</th></tr>
                   </thead>
                   <tbody>
                     {shown.slice(0, 500).map((p) => {
@@ -347,7 +371,8 @@ export default function SalesImportPage() {
                           {!p.error && !m && !p.details.signatureDate && <span className="mt-0.5 block text-[11px] text-amber">Sem data de assinatura: fica com a data de hoje.</span>}
                         </td>
                         <td><div className="font-medium">{cell(p.details.name) || "—"}</div><div className="num text-[11px] text-ink-3">{cell(p.details.nif)}</div></td>
-                        <td className="text-[12.5px]">{service ?? "—"}</td>
+                        <td className="text-[12.5px]">{p.supplier} · {service ?? "—"}</td>
+                        <td className="text-[12.5px]">{config?.types.find((t) => t.id === (p.typeId ?? m?.typeId))?.label ?? "—"}</td>
                         <td className="text-[12.5px] text-ink-2">{m && p.sellerDefault ? "mantém o atual" : (p.seller?.name ?? p.sellerRaw) || "—"}</td>
                         <td className="num whitespace-nowrap text-[12.5px]">{typeof p.details.signatureDate === "string" && p.details.signatureDate !== "inválida" ? fmtDate(p.details.signatureDate) : m ? "mantém" : "hoje"}</td>
                         <td className="text-[12.5px]">{cell(p.details.saleStatus)}{p.statusDate && p.statusDate !== "inválida" && <div className="num text-[11px] text-ink-3">desde {fmtDate(p.statusDate)}</div>}</td>
@@ -371,7 +396,7 @@ export default function SalesImportPage() {
                 </>
               ) : (
                 <span className="text-ink-2">
-                  Vão ser criadas <strong className="text-ink">{ok.length - updates}</strong> vendas novas, atualizadas <strong className="text-ink">{updates}</strong> vendas já existentes (mesmo CPE/CUI e contrato) e criados <strong className="text-ink">{newClients}</strong> clientes novos.
+                  Vão ser criadas <strong className="text-ink">{ok.length - updates}</strong> vendas novas, atualizadas <strong className="text-ink">{updates}</strong> vendas já existentes (por n.º CRM ou pelo mesmo comercializador e CPE/CUI) e criados <strong className="text-ink">{newClients}</strong> clientes novos.
                   {bad.length > 0 && <> As <strong className="text-danger">{bad.length}</strong> linhas com erros ficam de fora (corrija o Excel e volte a carregá-lo só com essas).</>}
                 </span>
               )}

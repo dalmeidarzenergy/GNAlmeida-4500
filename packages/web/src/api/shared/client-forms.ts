@@ -1,5 +1,5 @@
 /**
- * Formulários das vendas (fornecedor único: IBERDROLA), por serviço.
+ * Formulários base das vendas, por serviço.
  * Módulo puro (sem dependências de servidor) — usado pela API (validação) e pela web (formulário).
  */
 import { ALL_CONCELHOS, CONCELHOS } from "./concelhos";

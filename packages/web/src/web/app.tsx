@@ -1,3 +1,4 @@
+import { SETTINGS_PATH } from "../api/shared/workspace-config";
 import { Suspense, lazy } from "react";
 import { Redirect, Route, Switch } from "wouter";
 import { Provider } from "./components/provider";
@@ -54,6 +55,8 @@ const FrotaPage = lazy(() => import("./pages/frota"));
 const PlanoMensalPage = lazy(() => import("./pages/plano-mensal"));
 const GestaoTerritoriosPage = lazy(() => import("./pages/gestao-territorios"));
 
+const WorkspaceSettings = lazy(() => import("./pages/workspace-settings"));
+
 const routes: [string, React.ComponentType][] = [
   ["/agenda", AgendaPage],
   ["/funcionarios", EmployeesPage],
@@ -92,6 +95,7 @@ const routes: [string, React.ComponentType][] = [
   ["/medem", MedemPage],
   ["/filtragem", FiltragemPage],
   ["/utilizadores", UsersPage],
+  [SETTINGS_PATH, WorkspaceSettings],
   ["/terreno-d2d", D2DPage],
   ["/historico-gps", HistoricoGpsPage],
   ["/simulador-res-neg", SimuladorPage],

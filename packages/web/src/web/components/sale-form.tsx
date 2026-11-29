@@ -1,5 +1,7 @@
+import { fieldsFor, typeIdOf, type WorkspaceArea } from "../../api/shared/workspace-config";
+import { useWorkspace } from "../queries/workspace";
 import { useState, Fragment } from "react";
-import { ArrowLeft, Zap } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Field, SubmitRow, ConfirmDelete } from "./ui/kit";
 import { useClients, useRemoveOrder, useSaveSale } from "../queries/sales";
 import { useEmployeeOptions } from "../queries/hr";
@@ -7,7 +9,7 @@ import { useCampaigns, campaignState } from "../queries/campaigns";
 import { useCustomSuppliers, useSupplierOverrides } from "../queries/suppliers";
 import { errMsg } from "../lib/format";
 import { StatusHistory } from "./status-history";
-import { CAMPAIGN_FIELDS, SERVICES, SUPPLIER, clientTypeFromNif, fieldOptions, getSaleForm, validateDetails, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
+import { CAMPAIGN_FIELDS, SERVICES, SUPPLIER, clientTypeFromNif, fieldOptions, validateDetails, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
 import { CONCELHOS } from "../../api/shared/concelhos";
 
 const IBER = "#4ade80";
@@ -123,7 +125,7 @@ function ServicePicker({ onPick }: { onPick: (s: string) => void }) {
   return (
     <div>
       <p className="mb-4 text-[13.5px] text-ink-2">
-        <span className="font-semibold text-ink">{SUPPLIER}</span> — qual o serviço a aderir?
+        Qual o serviço a aderir?
       </p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {SERVICES.map((s) => (
@@ -147,6 +149,8 @@ function ServicePicker({ onPick }: { onPick: (s: string) => void }) {
 export type SaleInitial = {
   id: number;
   service: string | null;
+  supplier?: string;
+  status: string;
   details: Details | null;
   clientName: string;
   clientNif: string | null;
@@ -161,18 +165,22 @@ function initialValues(fields: FieldDef[], initial?: SaleInitial | null): Detail
     d.name = initial.clientName;
     d.nif = initial.clientNif ?? "";
     d.contact = initial.clientPhone ?? "";
+    d.saleStatus = initial.status;
   }
   for (const f of fields) if (d[f.key] === undefined && f.kind === "select" && f.default) d[f.key] = f.default;
   return d;
 }
 
-/** Venda IBERDROLA: serviço → formulário completo da venda (inclui nome, NIF e contacto do cliente). */
-export function SaleForm({ initial, onClose, isAdmin }: { initial?: SaleInitial | null; onClose: () => void; isAdmin: boolean }) {
+/** Formulário identificado pelo comercializador, tipo comercial e serviço. */
+export function SaleForm({ initial, onClose, isAdmin, area }: { initial?: SaleInitial | null; onClose: () => void; isAdmin: boolean; area?: WorkspaceArea }) {
   const emps = useEmployeeOptions();
   const clients = useClients();
   const campaigns = useCampaigns();
   const save = useSaveSale();
   const remove = useRemoveOrder();
+  const workspace = useWorkspace();
+  const [supplier, setSupplier] = useState(initial?.supplier ?? area?.supplier ?? SUPPLIER);
+  const [typeId, setTypeId] = useState(typeIdOf(initial?.details));
   const [service, setService] = useState<string | null>(initial?.service ?? null);
   const [values, setValues] = useState<Details | null>(null);
   const [ownerId, setOwnerId] = useState<number | null>(initial?.sellerId ?? null);
@@ -185,11 +193,19 @@ export function SaleForm({ initial, onClose, isAdmin }: { initial?: SaleInitial 
   const customSuppliers = useCustomSuppliers().data;
   const { removed: removedSuppliers, renamed: renamedSuppliers } = useSupplierOverrides();
 
-  if (!service) return <ServicePicker onPick={setService} />;
-  const form = (getSaleForm(service) ?? []).map((f) =>
+  const config = workspace.data?.config;
+  if (!config) return <p role="status" className="text-sm text-ink-2">{workspace.isError ? "Não foi possível carregar a configuração da venda." : "A carregar formulário…"}</p>;
+  const supplierOptions = [...new Set([...config.suppliers, ...(initial?.supplier ? [initial.supplier] : [])])];
+  const typeOptions = config.types.filter((t) => !t.archived || t.id === typeIdOf(initial?.details));
+  const dimensions = <div className="mb-5 grid gap-3 sm:grid-cols-2">
+    <Field label="Comercializador">{area?.supplier ? <input className="input" value={area.supplier} readOnly /> : <select className="input" value={supplier} onChange={(e) => setSupplier(e.target.value)}>{supplierOptions.map((s) => <option key={s}>{s}</option>)}</select>}</Field>
+    <Field label={initial ? "Tipo de venda" : "Tipo de venda *"}><select className="input" value={typeId ?? ""} onChange={(e) => { setError(null); setTypeId(e.target.value || null); }} required={!initial}><option value="" disabled={!!typeId || !initial}>{initial ? "Sem classificação" : "Escolha o tipo…"}</option>{typeOptions.map((t) => <option key={t.id} value={t.id}>{t.label}{t.archived ? " (arquivado)" : ""}</option>)}</select></Field>
+  </div>;
+  if (!service) return <>{dimensions}<ServicePicker onPick={setService} /></>;
+  const form = fieldsFor(config, service, typeId).map((f) =>
     withCustomSuppliers(f, customSuppliers, removedSuppliers, renamedSuppliers),
   );
-  const d = values ?? initialValues(form, initial);
+  const d = { ...initialValues(form, initial), ...values };
   // So funcionarios ativos podem receber vendas: suspensos e inativos ficam de fora.
   const managers = (emps.data ?? []).filter((x) => x.status === "ativo");
   // Campanhas ativas para este serviço e tipo de cliente (pelo NIF); a já escolhida mantém-se sempre.
@@ -226,26 +242,21 @@ export function SaleForm({ initial, onClose, isAdmin }: { initial?: SaleInitial 
     <form onSubmit={async (e) => {
       e.preventDefault();
       setError(null);
+      if (!initial && !typeId) return setError("Indique o tipo de venda.");
       const msg = validateDetails(form, d);
       if (msg) return setError(msg);
       if (isAdmin && !ownerId) return setError("Atribua o gestor do cliente.");
       try {
-        const payload = { service, details: d, ownerId };
+        const payload = { service, details: d, ownerId, supplier, typeId, areaId: area?.id };
         if (initial) await save.update.mutateAsync({ ...payload, id: initial.id });
         else await save.create.mutateAsync(payload);
         onClose();
       } catch (err) { setError(errMsg(err)); }
     }}>
-      <div className="mb-5 flex items-center justify-between rounded-[12px] border px-4 py-3" style={{ borderColor: `color-mix(in srgb, ${IBER} 35%, transparent)`, background: `color-mix(in srgb, ${IBER} 6%, transparent)` }}>
-        <span className="flex min-w-0 items-center gap-2 whitespace-nowrap text-[13px]">
-          <Zap size={16} className="shrink-0" style={{ color: IBER }} />
-          <strong>{SUPPLIER}</strong>
-          <span className="text-ink-3">·</span>
-          <span>{service}</span>
-        </span>
-        <button type="button" onClick={() => { setService(null); setValues(null); }} className="ml-3 flex shrink-0 items-center gap-1 text-[12px] text-ink-3 hover:text-ink">
-          <ArrowLeft size={12} /> Alterar serviço
-        </button>
+      {dimensions}
+      <div className="mb-5 flex items-center justify-between rounded-xl border border-line bg-bg px-4 py-3 text-sm">
+        <span>Serviço: <strong>{service}</strong></span>
+        <button type="button" onClick={() => { setService(null); setError(null); }} className="flex items-center gap-1 text-xs text-ink-2 hover:text-ink"><ArrowLeft size={12} /> Alterar serviço</button>
       </div>
       {known && <p className="mb-4 rounded-[10px] border border-line bg-bg px-3 py-2 text-[12px] text-ink-2">Cliente já registado: <strong className="text-ink">{known}</strong>. A venda fica associada a esta ficha.</p>}
       <div className="grid gap-4 sm:grid-cols-2">

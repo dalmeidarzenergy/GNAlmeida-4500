@@ -50,3 +50,7 @@
 - A entrada autenticada abre «Onde vamos trabalhar?», com sete opções na ordem pedida e um atalho separado para o Painel geral, sujeito a permissão. O ecrã usa Sora, Poppins e as cores atuais do CRM, em ambos os temas, sem menu lateral.
 - A grelha tem três colunas em ecrãs largos, duas em ecrãs médios e uma no telemóvel. As áreas acessíveis têm seta e foco visível; «Em breve» e «Sem acesso» distinguem estados indisponíveis sem depender só da cor.
 - O menu lateral das páginas acompanha a área da rota e mostra apenas módulos permitidos; «Mudar de área» regressa ao seletor, também na gaveta móvel.
+
+## Áreas e tipos de venda
+- Em Definições, um atalho fixo para administradores abre um editor em quatro secções: Áreas e menus, Comercializadores, Tipos de venda e Formulários. Usar os cartões, controlos, tipos e cores atuais, com uma ação explícita para guardar o conjunto de alterações.
+- As subáreas usam a grelha do seletor; «Todas as vendas» é um atalho permanente para a vista geral. Nas vendas, o filtro e a coluna de tipo distinguem registos sem classificação; as colunas personalizadas ficam disponíveis na lista e no Excel.

@@ -1,10 +1,14 @@
+import { typeIdOf } from "../../api/shared/workspace-config";
+import { useWorkspace } from "../queries/workspace";
+import { areaLink, salesContext } from "../lib/work-areas";
+import { downloadSales, norm } from "../lib/sale-import";
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Pencil, Trash2, FileSpreadsheet } from "lucide-react";
-import { Link } from "wouter";
+import { Plus, Pencil, Trash2, Download, FileSpreadsheet } from "lucide-react";
+import { Link, useSearch } from "wouter";
 import { useOrders, useRemoveOrders, useSetOrderStatus } from "../queries/sales";
 import { ConfirmDeleteModal, RowBox, SelectAllBox, SelectionBar, useSelection } from "../components/bulk-select";
 import { useMe } from "../queries/me";
-import { PageHeader, Modal, SearchBox, Empty, TableSkeleton, Tabs, Stat, Pagination } from "../components/ui/kit";
+import { PageHeader, Modal, SearchBox, Empty, TableSkeleton, Tabs, Stat, Pagination, Field } from "../components/ui/kit";
 import { SALE_STATUS } from "../lib/labels";
 import { errMsg, fmtDate } from "../lib/format";
 import { SALE_STATUS as STATUS_LIST } from "../../api/shared/client-forms";
@@ -34,7 +38,7 @@ const gasStatus = (o: Order) => {
   return typeof v === "string" && v ? v : "Prospeção";
 };
 
-function StatusSelect({ value, onChange, label }: { value: string; onChange: (v: string) => void; label?: string }) {
+function StatusSelect({ value, onChange, label, disabled }: { value: string; onChange: (v: string) => void; label?: string; disabled?: boolean }) {
   const c = statusColor(value);
   return (
     <div className="flex items-center gap-1.5">
@@ -42,6 +46,7 @@ function StatusSelect({ value, onChange, label }: { value: string; onChange: (v:
       <select
         aria-label={label ? `Estado da venda ${label}` : "Estado da venda"}
         value={value}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         className="cursor-pointer appearance-none rounded-full border bg-transparent px-2.5 py-[3px] text-[11.5px] font-medium outline-none"
         style={{ color: c, borderColor: `color-mix(in srgb, ${c} 30%, transparent)`, background: `color-mix(in srgb, ${c} 9%, transparent)` }}
@@ -54,6 +59,7 @@ function StatusSelect({ value, onChange, label }: { value: string; onChange: (v:
 }
 
 const PAGE_SIZE = 20;
+const UNCLASSIFIED = "_unclassified";
 
 /** Nº de contrato guardado em `details` (campo opcional, texto livre). */
 function contractNo(o: Order) {
@@ -67,7 +73,30 @@ export default function SalesPage() {
   const ordersError: unknown = orders.error;
   const setStatus = useSetOrderStatus();
   const isAdmin = me.data?.role === "admin";
-  const write = me.data?.role === "admin" || me.data?.role === "rh";
+  const write = me.data?.permissions.vendas?.edit === true;
+  const workspace = useWorkspace();
+  const config = workspace.data?.config;
+  const search = useSearch();
+  const area = config && salesContext(search, config);
+  const [supplierFilter, setSupplierFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [customFilter, setCustomFilter] = useState("");
+  const [customSearch, setCustomSearch] = useState("");
+  const [columnSelections, setColumnSelections] = useState<Record<string, boolean>>({});
+  const [exportError, setExportError] = useState<string>();
+  const [exporting, setExporting] = useState(false);
+  const customFields = config?.fields ?? [];
+  const activeFilter = customFields.find((f) => f.key === customFilter);
+  const columns = customFields.filter((f) => columnSelections[f.key] ?? !f.archived);
+  const typeOf = (o: Order) => config?.types.find((t) => t.id === typeIdOf(o.details));
+  const fieldText = (v: unknown) => v === true ? "Sim" : v === false ? "Não" : String(v ?? "");
+  const suppliers = [...new Set([...(config?.suppliers ?? []), ...(orders.data ?? []).map((o) => o.supplier)])];
+  const supplier = area?.supplier ?? supplierFilter;
+  async function exportList() {
+    if (!config) return;
+    setExportError(undefined); setExporting(true);
+    try { await downloadSales(list, config); } catch (error) { setExportError(errMsg(error)); } finally { setExporting(false); }
+  }
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<"todas" | Group>("todas");
   const [month, setMonth] = useState("");
@@ -80,8 +109,8 @@ export default function SalesPage() {
   const [page, setPage] = useState(1);
 
   const scoped = useMemo(
-    () => (orders.data ?? []).filter((o) => (!month || o.date.startsWith(month)) && (seller == null || o.sellerId === seller) && (inTeam == null || inTeam(o.sellerId, o.date)) && services.includes(o.service ?? "") && !(o.details?.w2l === true && o.details?.w2lAdvanced !== true)),
-    [orders.data, month, seller, services, inTeam],
+    () => (orders.data ?? []).filter((o) => (!supplier || o.supplier === supplier) && (!typeFilter || (typeIdOf(o.details) ?? UNCLASSIFIED) === typeFilter) && (!activeFilter || !customSearch.trim() || norm(fieldText(o.details?.[activeFilter.key])).includes(norm(customSearch))) && (!month || o.date.startsWith(month)) && (seller == null || o.sellerId === seller) && (inTeam == null || inTeam(o.sellerId, o.date)) && services.includes(o.service ?? "") && !(o.details?.w2l === true && o.details?.w2lAdvanced !== true)),
+    [orders.data, month, seller, services, inTeam, supplier, typeFilter, activeFilter, customSearch],
   );
   const list = useMemo(() => {
     const s = q.toLowerCase();
@@ -91,13 +120,22 @@ export default function SalesPage() {
         (!s || o.number.toLowerCase().includes(s) || o.clientName.toLowerCase().includes(s) || (o.sellerName ?? "").toLowerCase().includes(s) || (o.clientNif ?? "").includes(s) || (o.service ?? "").toLowerCase().includes(s) || contractNo(o).includes(s)),
     );
   }, [scoped, q, tab]);
-  useEffect(() => setPage(1), [q, tab, month, seller, team, services]);
+  useEffect(() => setPage(1), [q, tab, month, seller, team, services, supplier, typeFilter, customFilter, customSearch]);
   const paged = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const cnt = (g: "todas" | Group) => scoped.filter((o) => g === "todas" || inGroup(g, o.status)).length;
   const listIds = useMemo(() => paged.map((o) => o.id), [paged]);
   const sel = useSelection(listIds);
   const removeMany = useRemoveOrders();
   const [toDelete, setToDelete] = useState<Order[] | null>(null);
+
+  if (!config && new URLSearchParams(search).has("area")) {
+    return (
+      <div>
+        <PageHeader eyebrow="Vendas" title="Vendas" />
+        {workspace.isError ? <div className="card p-4"><p>Não foi possível carregar a configuração desta área.</p><button className="btn mt-3" onClick={() => void workspace.refetch()}>Tentar novamente</button></div> : <TableSkeleton />}
+      </div>
+    );
+  }
 
   if (orders.error) {
     return (
@@ -110,11 +148,14 @@ export default function SalesPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Vendas" title="Vendas">
-        {isAdmin && <Link href="/vendas/importar" className="btn"><FileSpreadsheet size={15} /> Importar Excel</Link>}
+      <PageHeader eyebrow="Vendas" title={area?.supplier ? `Vendas · ${area.supplier}` : "Vendas"}>
+        {area?.supplier && <Link href="/vendas" className="btn">Todas as vendas</Link>}
+        <button className="btn" disabled={!list.length || !config || exporting} onClick={() => void exportList()}><Download size={15} /> {exporting ? "A exportar…" : "Exportar Excel"}</button>
+        {isAdmin && write && <Link href={area ? areaLink("/vendas/importar", area.id) : "/vendas/importar"} className="btn"><FileSpreadsheet size={15} /> Importar Excel</Link>}
         {write && <button className="btn btn-primary" onClick={() => setEdit("new")}><Plus size={15} /> Nova venda</button>}
       </PageHeader>
 
+      {exportError && <p role="alert" className="mb-4 text-sm text-danger">{exportError}</p>}
       <div className="mb-5 grid grid-cols-2 gap-4 xl:grid-cols-4">
         <Stat delay={0} label="Em Fornecimento" value={cnt("fornecimento")} accent="var(--volt)" sub="vendas ativas" />
         <Stat delay={40} label="Em curso" value={cnt("curso")} accent="var(--sky)" sub="prospeção até pedido de fornecimento" />
@@ -139,6 +180,15 @@ export default function SalesPage() {
         </div>
       </div>
 
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        {!area?.supplier && <Field label="Comercializador" className="min-w-40"><select className="input" value={supplierFilter} onChange={(e) => setSupplierFilter(e.target.value)}><option value="">Todos</option>{suppliers.map((s) => <option key={s}>{s}</option>)}</select></Field>}
+        <Field label="Tipo de venda" className="min-w-40"><select className="input" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}><option value="">Todos</option><option value={UNCLASSIFIED}>Sem classificação</option>{config?.types.map((t) => <option key={t.id} value={t.id}>{t.label}{t.archived ? " (arquivado)" : ""}</option>)}</select></Field>
+        {!!customFields.length && <>
+          <Field label="Filtrar por campo" className="min-w-40"><select className="input" value={customFilter} onChange={(e) => { setCustomFilter(e.target.value); setCustomSearch(""); }}><option value="">Escolher campo</option>{customFields.map((f) => <option key={f.key} value={f.key}>{f.label}{f.archived ? " (arquivado)" : ""}</option>)}</select></Field>
+          {activeFilter && <Field label={`Valor: ${activeFilter.label}`} className="min-w-40">{activeFilter.kind === "yesno" ? <select className="input" value={customSearch} onChange={(e) => setCustomSearch(e.target.value)}><option value="">Todos</option><option>Sim</option><option>Não</option></select> : <input className="input" type={activeFilter.kind === "date" ? "date" : "search"} value={customSearch} onChange={(e) => setCustomSearch(e.target.value)} />}</Field>}
+          <details className="relative"><summary className="btn cursor-pointer">Colunas personalizadas</summary><div className="card absolute right-0 z-10 mt-2 grid min-w-48 gap-2 p-3 shadow-xl">{customFields.map((f) => <label key={f.key} className="flex gap-2 text-xs"><input type="checkbox" checked={columns.includes(f)} onChange={(e) => setColumnSelections((prev) => ({ ...prev, [f.key]: e.target.checked }))} />{f.label}{f.archived ? " (arquivado)" : ""}</label>)}</div></details>
+        </>}
+      </div>
       {isAdmin && <SelectionBar count={sel.selected.length} total={paged.length} noun={["venda", "vendas"]} onClear={sel.clear} onDelete={() => setToDelete(list.filter((o) => sel.has(o.id)))} />}
       <div className="card overflow-hidden">
         {orders.isLoading ? <TableSkeleton cols={6} /> : orders.isError ? <Empty title="Não foi possível carregar" text={errMsg(ordersError)} /> : !list.length ? (
@@ -147,7 +197,7 @@ export default function SalesPage() {
           <>
             <div className="overflow-x-auto">
             <table className="tbl">
-              <thead><tr>{isAdmin && <th className="w-10"><SelectAllBox label="Selecionar todas as vendas" checked={sel.all} indeterminate={sel.some} onChange={sel.toggleAll} /></th>}<th>Nº</th><th>Nº Contrato</th><th>Data</th><th>Cliente</th><th>Serviço</th><th>Vendedor</th><th>Estado da venda</th><th aria-label="Ações" /></tr></thead>
+              <thead><tr>{isAdmin && <th className="w-10"><SelectAllBox label="Selecionar todas as vendas" checked={sel.all} indeterminate={sel.some} onChange={sel.toggleAll} /></th>}<th>Nº</th><th>Nº Contrato</th><th>Data</th><th>Cliente</th><th>Comercializador / Serviço</th><th>Tipo de venda</th><th>Vendedor</th>{columns.map((f) => <th key={f.key}>{f.label}</th>)}<th>Estado da venda</th><th aria-label="Ações" /></tr></thead>
               <tbody>
                 {paged.map((o) => (
                   <tr key={o.id} className={sel.has(o.id) ? "bg-volt/5" : undefined}>
@@ -157,15 +207,21 @@ export default function SalesPage() {
                     <td className="num whitespace-nowrap text-[12.5px]">{fmtDate(o.date)}</td>
                     <td><div className="font-medium">{o.clientName}</div>{o.clientNif && <div className="num text-[11px] text-ink-3">{o.clientNif}</div>}</td>
                     <td className="text-[12.5px] text-ink-2">{[o.supplier, o.service].filter(Boolean).join(" · ") || "—"}</td>
+                    <td className="text-[12.5px] text-ink-2">{typeOf(o)?.label ?? "—"}</td>
                     <td className="text-ink-2">{o.sellerName ?? "—"}</td>
+                    {columns.map((f) => {
+                      const value = o.details?.[f.key];
+                      const display = f.kind === "date" && typeof value === "string" && value ? fmtDate(value) : fieldText(value);
+                      return <td key={f.key} className="min-w-24 max-w-52 break-words text-[12.5px] text-ink-2">{display || "—"}</td>;
+                    })}
                     <td>
                       {o.service === "DUAL" ? (
                         <div className="flex flex-col gap-1">
-                          <StatusSelect label="Luz" value={o.status} onChange={(v) => setStatus.mutate({ id: o.id, status: v })} />
-                          <StatusSelect label="Gás" value={gasStatus(o)} onChange={(v) => setStatus.mutate({ id: o.id, status: v, energy: "gas" })} />
+                          <StatusSelect disabled={!write} label="Luz" value={o.status} onChange={(v) => setStatus.mutate({ id: o.id, status: v })} />
+                          <StatusSelect disabled={!write} label="Gás" value={gasStatus(o)} onChange={(v) => setStatus.mutate({ id: o.id, status: v, energy: "gas" })} />
                         </div>
                       ) : (
-                        <StatusSelect value={o.status} onChange={(v) => setStatus.mutate({ id: o.id, status: v })} />
+                        <StatusSelect disabled={!write} value={o.status} onChange={(v) => setStatus.mutate({ id: o.id, status: v })} />
                       )}
                     </td>
                     <td className="w-20 whitespace-nowrap">
@@ -200,7 +256,7 @@ export default function SalesPage() {
       </ConfirmDeleteModal>
 
       <Modal open={edit !== null} onClose={() => setEdit(null)} title={edit === "new" ? "Nova venda" : `Venda ${edit?.number ?? ""}`}>
-        {edit !== null && write && <SaleForm key={edit === "new" ? "new" : edit.id} initial={edit === "new" ? null : edit} onClose={() => setEdit(null)} isAdmin={isAdmin} />}
+        {edit !== null && write && <SaleForm key={edit === "new" ? `new-${area?.id ?? "geral"}` : edit.id} area={area} initial={edit === "new" ? null : edit} onClose={() => setEdit(null)} isAdmin={isAdmin} />}
       </Modal>
     </div>
   );

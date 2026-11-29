@@ -1,3 +1,4 @@
+import { SETTINGS_PATH } from "../../api/shared/workspace-config";
 import type { ReactNode } from "react";
 import { Redirect, useLocation } from "wouter";
 import { Loader2 } from "lucide-react";
@@ -21,6 +22,7 @@ export function Protected({ children }: { children: ReactNode }) {
   if (isPending) return <Loading />;
   if (!session) return <Redirect to="/entrar" />;
   if (me.isLoading) return <Loading />;
+  if (loc.replace(/\/$/, "") === SETTINGS_PATH && me.data?.role !== "admin") return <Redirect to="/" replace />;
   if (!canAccess(loc, me.data?.permissions)) return <Redirect to="/" replace />;
   return <AppShell>{children}</AppShell>;
 }
