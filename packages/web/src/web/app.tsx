@@ -2,7 +2,6 @@ import { Suspense, lazy } from "react";
 import { Route, Switch } from "wouter";
 import { Provider } from "./components/provider";
 import { Protected } from "./components/protected";
-import { CrmAssistant } from "./components/crm-assistant";
 import SignInPage from "./pages/sign-in";
 import Dashboard from "./pages/index";
 
@@ -122,7 +121,6 @@ function App() {
           </Protected>
         </Route>
       </Switch>
-      <CrmAssistant />
     </Provider>
   );
 }
