@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from "lucide-react";
 import { SERVICE_LABELS, getSaleForm, type FieldDef } from "../../api/shared/client-forms";
-import { fieldsFor, isProtectedField, saleSupplierKey, workspaceSchema, type FormRule, type Workspace, type WorkspaceArea } from "../../api/shared/workspace-config";
+import { companyKind, type CompanyKind, fieldsFor, isProtectedField, saleSupplierKey, workspaceSchema, type FormRule, type Workspace, type WorkspaceArea } from "../../api/shared/workspace-config";
 import { MENU_CATALOG } from "../../api/shared/workspace-navigation";
 import { Empty, Field, PageHeader, Tabs } from "../components/ui/kit";
 import { errMsg } from "../lib/format";
 import { useSaveWorkspace, useWorkspace } from "../queries/workspace";
 
 const tabs = [
-  { key: "areas", label: "Áreas e menus" }, { key: "suppliers", label: "Comercializadores" },
+  { key: "areas", label: "Áreas e menus" }, { key: "suppliers", label: "Comercializadores e operadores" },
   { key: "types", label: "Tipos de venda" }, { key: "forms", label: "Formulários" },
 ] as const;
 const kinds = { text: "Texto", textarea: "Texto longo", tel: "Telefone", date: "Data", yesno: "Sim / Não" } as const;
@@ -56,11 +56,11 @@ function Editor({ initial }: { initial: { revision: number; config: Workspace } 
     const removable = a.id !== "definicoes" && !c.areas.some((x) => x.parentId === a.id) && !Object.values(c.menus).some((ids) => ids.includes(a.id));
     return <div key={a.id} className={`flex flex-wrap items-end gap-2 rounded-lg border border-line bg-bg p-3 ${a.parentId ? "sm:ml-7" : ""}`}>
       <Field label={a.parentId ? "Nome da subárea" : "Nome da área"} className="min-w-40 flex-1"><input className="input" maxLength={100} value={a.label} disabled={a.id === "definicoes"} onChange={(e) => update({ areas: patchArea(a.id, { label: e.target.value }) })} /></Field>
-      {a.parentId ? <Field label="Comercializador associado" className="min-w-44 flex-1"><select className="input" value={a.supplier ?? ""} onChange={(e) => {
+      {a.parentId ? <Field label="Empresa associada" className="min-w-44 flex-1"><select className="input" value={a.supplier ?? ""} onChange={(e) => {
         const supplier = e.target.value || null;
         const ids = c.menus["/vendas"];
         update({ areas: patchArea(a.id, { supplier }), menus: supplier && !ids.includes(a.id) ? { ...c.menus, "/vendas": [...ids, a.id] } : c.menus });
-      }}><option value="">Sem filtro por comercializador</option>{c.suppliers.map((s) => <option key={s}>{s}</option>)}</select></Field> : <button className="btn" onClick={() => update({ areas: [...c.areas, { id: nextId(), label: "Nova subárea", parentId: a.id, supplier: null }] })}><Plus size={15} /> Subárea</button>}
+      }}><option value="">Sem filtro por empresa</option>{c.suppliers.map((s) => <option key={s}>{s}</option>)}</select></Field> : <button className="btn" onClick={() => update({ areas: [...c.areas, { id: nextId(), label: "Nova subárea", parentId: a.id, supplier: null }] })}><Plus size={15} /> Subárea</button>}
       <OrderButtons label={a.label} up={i > 0 ? () => order(i - 1) : undefined} down={i < siblings.length - 1 ? () => order(i + 1) : undefined} />
       {removable && <button className="btn-icon text-danger" title="Remover área sem menus" aria-label={`Remover ${a.label}`} onClick={() => update({ areas: c.areas.filter((x) => x.id !== a.id) })}><Trash2 size={15} /></button>}
     </div>;
@@ -75,7 +75,7 @@ function Editor({ initial }: { initial: { revision: number; config: Workspace } 
     <fieldset disabled={save.isPending} className="grid min-w-0 gap-4">
     {tab === "areas" && <>
       <section className="card grid gap-3 p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-display font-semibold">Estrutura das áreas</h2><p className="mt-1 text-sm text-ink-2">As setas definem a ordem no seletor. Associar um comercializador a uma subárea adiciona o menu Vendas.</p></div><button className="btn" onClick={() => update({ areas: [...c.areas, { id: nextId(), label: "Nova área", parentId: null, supplier: null }] })}><Plus size={15} /> Área principal</button></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-display font-semibold">Estrutura das áreas</h2><p className="mt-1 text-sm text-ink-2">As setas definem a ordem no seletor. Associar uma empresa a uma subárea adiciona o menu Vendas.</p></div><button className="btn" onClick={() => update({ areas: [...c.areas, { id: nextId(), label: "Nova área", parentId: null, supplier: null }] })}><Plus size={15} /> Área principal</button></div>
         {areaGroups.map((group) => <div key={group[0].id} className="grid gap-2">{group.map(renderArea)}</div>)}
       </section>
       <section className="card grid gap-4 p-4 sm:p-5">
@@ -99,9 +99,35 @@ function Editor({ initial }: { initial: { revision: number; config: Workspace } 
 
 function Suppliers({ config, update }: { config: Workspace; update: (p: Partial<Workspace>) => void }) {
   const [name, setName] = useState("");
-  return <section className="card grid gap-4 p-4 sm:p-5"><div><h2 className="font-display font-semibold">Comercializadores das vendas</h2><p className="mt-1 text-sm text-ink-2">Esta lista identifica a empresa que recebe a venda, não o comercializador anterior do cliente.</p></div>
-    <ul className="flex flex-wrap gap-2">{config.suppliers.map((s) => <li key={s} className="rounded-full border border-line bg-bg px-3 py-1 text-sm">{s}</li>)}</ul>
-    <div className="flex max-w-lg items-end gap-2"><Field label="Novo comercializador" className="flex-1"><input className="input" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></Field><button className="btn" disabled={!name.trim() || config.suppliers.some((s) => saleSupplierKey(s) === saleSupplierKey(name))} onClick={() => { update({ suppliers: [...config.suppliers, name.trim()] }); setName(""); }}><Plus size={15} /> Adicionar</button></div>
+  const [kind, setKind] = useState<CompanyKind>("comercializador");
+  const options = <><option value="comercializador">Comercializador · Energia</option><option value="operador">Operador · Telecomunicações</option></>;
+  function change(supplier: string, value: CompanyKind) {
+    update({ companyKinds: { ...config.companyKinds, [saleSupplierKey(supplier)]: value },
+      telecomServices: value === "comercializador" ? config.telecomServices.map((s) => ({ ...s, operators: s.operators.filter((n) => n !== supplier) })) : config.telecomServices });
+  }
+  return <section className="card grid gap-4 p-4 sm:p-5"><div><h2 className="font-display font-semibold">Empresas que recebem as vendas</h2><p className="mt-1 text-sm text-ink-2">A classificação define em que painel os registos aparecem. Mudar para Comercializador desassocia os botões de telecomunicações, sem apagar vendas.</p></div>
+    <ul className="grid gap-2 sm:grid-cols-2">{config.suppliers.map((s) => <li key={s} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-bg p-3 text-sm"><strong>{s}</strong><select aria-label={`Classificação de ${s}`} className="input w-auto max-w-full" disabled={s === "IBERDROLA"} value={companyKind(config, s)} onChange={(e) => change(s, e.target.value as CompanyKind)}>{options}</select></li>)}</ul>
+    <div className="flex flex-wrap items-end gap-2"><Field label="Nova empresa" className="min-w-44 flex-1"><input className="input" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></Field><Field label="Classificação"><select className="input" value={kind} onChange={(e) => setKind(e.target.value as CompanyKind)}>{options}</select></Field><button className="btn" disabled={!name.trim() || config.suppliers.some((s) => saleSupplierKey(s) === saleSupplierKey(name))} onClick={() => { update({ suppliers: [...config.suppliers, name.trim()], companyKinds: { ...config.companyKinds, [saleSupplierKey(name)]: kind } }); setName(""); }}><Plus size={15} /> Adicionar</button></div>
+  </section>;
+}
+
+function TelecomButtons({ config, update }: { config: Workspace; update: (p: Partial<Workspace>) => void }) {
+  const [label, setLabel] = useState("");
+  const [assigned, setAssigned] = useState<string[]>([]);
+  const operators = config.suppliers.filter((s) => companyKind(config, s) === "operador");
+  const choices = (selected: string[], set: (next: string[]) => void) => <div className="flex flex-wrap gap-3">{operators.map((op) => <label key={op} className="flex gap-2 text-sm"><input type="checkbox" checked={selected.includes(op)} onChange={(e) => set(e.target.checked ? [...selected, op] : selected.filter((n) => n !== op))} />{op}</label>)}</div>;
+  return <section className="card grid gap-4 p-4 sm:p-5">
+    <div><h2 className="font-display font-semibold">Botões de Nova venda · Telecomunicações</h2><p className="mt-1 text-sm text-ink-2">Escolha o nome de cada botão e os operadores onde deve aparecer. Arquivar retira o botão de novas vendas sem o remover dos filtros históricos.</p></div>
+    {!operators.length && <p className="text-sm text-ink-2">Classifique primeiro uma empresa como Operador.</p>}
+    {operators.length > 0 && <fieldset className="grid gap-2 rounded-lg border border-line p-3"><legend className="px-1 text-sm font-medium">Criar botão</legend>
+      <div className="flex flex-wrap items-end gap-2"><Field label="Nome do botão" className="min-w-44 flex-1"><input className="input" maxLength={100} value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
+      <button className="btn" disabled={!label.trim() || !assigned.length || config.telecomServices.some((s) => saleSupplierKey(s.label) === saleSupplierKey(label))} onClick={() => { update({ telecomServices: [...config.telecomServices, { id: `tel-${nextId()}`, label: label.trim(), operators: assigned, archived: false }] }); setLabel(""); setAssigned([]); }}><Plus size={15} /> Criar botão</button></div>
+      {choices(assigned, setAssigned)}
+    </fieldset>}
+    {config.telecomServices.map((s) => {
+      const patch = (part: Partial<typeof s>) => update({ telecomServices: config.telecomServices.map((x) => x.id === s.id ? { ...x, ...part } : x) });
+      return <fieldset key={s.id} className="grid gap-2 rounded-lg border border-line p-3"><legend className="px-1 text-sm font-medium">{s.label || "Botão"}</legend><div className="flex flex-wrap items-center gap-3"><input aria-label={`Nome: ${s.label}`} className="input min-w-44 flex-1" maxLength={100} value={s.label} onChange={(e) => patch({ label: e.target.value })} /><label className="flex gap-2 text-sm"><input type="checkbox" checked={s.archived} onChange={(e) => patch({ archived: e.target.checked })} /> Arquivado</label></div>{choices(s.operators, (next) => patch({ operators: next }))}</fieldset>;
+    })}
   </section>;
 }
 
@@ -122,6 +148,7 @@ function Forms({ config, update }: { config: Workspace; update: (p: Partial<Work
   };
   const displayName = (f: FieldDef) => f.label;
   return <>
+    <TelecomButtons config={config} update={update} />
     <section className="card grid gap-3 p-4 sm:p-5">
       <div><h2 className="font-display font-semibold">Campos personalizados</h2><p className="mt-1 text-sm text-ink-2">Novos campos começam como opcionais em todos os formulários. Pode ocultá-los abaixo em combinações específicas. Arquivar mantém o valor no histórico e no Excel.</p></div>
       <div className="flex flex-wrap items-end gap-2"><Field label="Nome do novo campo" className="min-w-44 flex-1"><input className="input" maxLength={100} value={label} onChange={(e) => setLabel(e.target.value)} /></Field><Field label="Formato"><select className="input" value={kind} onChange={(e) => setKind(e.target.value as keyof typeof kinds)}>{Object.entries(kinds).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field><button className="btn" disabled={!label.trim()} onClick={createField}><Plus size={15} /> Campo</button></div>
@@ -129,7 +156,7 @@ function Forms({ config, update }: { config: Workspace; update: (p: Partial<Work
     </section>
     <section className="card grid gap-3 p-4 sm:p-5">
       <div><h2 className="font-display font-semibold">Ordem e visibilidade por formulário</h2><p className="mt-1 text-sm text-ink-2">A regra específica substitui a regra geral do serviço. Campos obrigatórios e operacionais não podem ser ocultados.</p></div>
-      <div className="grid gap-3 sm:grid-cols-2"><Field label="Tipo de venda"><select className="input" value={typeId ?? ""} onChange={(e) => setTypeId(e.target.value || null)}><option value="">Regra geral do serviço</option>{config.types.map((t) => <option key={t.id} value={t.id}>{t.label}{t.archived ? " (arquivado)" : ""}</option>)}</select></Field><Field label="Serviço"><select className="input" value={service} onChange={(e) => setService(e.target.value)}>{SERVICE_LABELS.map((s) => <option key={s}>{s}</option>)}</select></Field></div>
+      <div className="grid gap-3 sm:grid-cols-2"><Field label="Tipo de venda"><select className="input" value={typeId ?? ""} onChange={(e) => setTypeId(e.target.value || null)}><option value="">Regra geral do serviço</option>{config.types.map((t) => <option key={t.id} value={t.id}>{t.label}{t.archived ? " (arquivado)" : ""}</option>)}</select></Field><Field label="Serviço"><select className="input" value={service} onChange={(e) => setService(e.target.value)}>{SERVICE_LABELS.map((s) => <option key={s}>{s}</option>)}{config.telecomServices.map((s) => <option key={s.id} value={s.id}>{s.label}{s.archived ? " (arquivado)" : ""}</option>)}</select></Field></div>
       <div className="flex items-center justify-between gap-2"><span className="text-xs text-ink-2">{exact ? "Regra própria" : typeId ? "A usar a regra geral" : "Ordem original"}</span>{exact && <button className="btn" onClick={() => setRule()}>Repor {typeId ? "regra geral" : "formulário original"}</button>}</div>
       {all.map((f, i) => {
         const locked = isProtectedField(f);

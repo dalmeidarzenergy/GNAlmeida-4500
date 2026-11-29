@@ -1,4 +1,4 @@
-import { typeIdOf } from "../../api/shared/workspace-config";
+import { companyKindLabel, salesSector, serviceLabel, telecomOptions, typeIdOf, type SalesSector } from "../../api/shared/workspace-config";
 import { useWorkspace } from "../queries/workspace";
 import { areaLink, salesContext } from "../lib/work-areas";
 import { downloadSales, norm } from "../lib/sale-import";
@@ -16,7 +16,7 @@ import { SaleForm } from "../components/sale-form";
 import { MonthYearFilter } from "../components/month-year-filter";
 import { EmployeeFilter } from "../components/employee-filter";
 import { TeamFilter, useTeamIds, useTeamMatcher } from "../components/team-filter";
-import { ServiceFilter } from "../components/service-filter";
+import { ServiceFilter, TelecomServiceFilter } from "../components/service-filter";
 import { SERVICE_LABELS } from "../../api/shared/client-forms";
 
 type Order = NonNullable<ReturnType<typeof useOrders>["data"]>[number];
@@ -78,6 +78,8 @@ export default function SalesPage() {
   const config = workspace.data?.config;
   const search = useSearch();
   const area = config && salesContext(search, config);
+  const [sectorChoice, setSector] = useState<SalesSector | "">(() => new URLSearchParams(search).get("setor") === "telecom" ? "telecom" : "");
+  const [telecomChoice, setTelecom] = useState("");
   const [supplierFilter, setSupplierFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [customFilter, setCustomFilter] = useState("");
@@ -92,6 +94,11 @@ export default function SalesPage() {
   const fieldText = (v: unknown) => v === true ? "Sim" : v === false ? "Não" : String(v ?? "");
   const suppliers = [...new Set([...(config?.suppliers ?? []), ...(orders.data ?? []).map((o) => o.supplier)])];
   const supplier = area?.supplier ?? supplierFilter;
+  const sector = supplier ? salesSector(config, supplier) : sectorChoice;
+  const telecomOptionsForView = config ? telecomOptions(config).filter((s) => !supplier || s.operators.includes(supplier) || orders.data?.some((o) => o.supplier === supplier && o.service === s.id)) : [];
+  const telecom = telecomOptionsForView.some((s) => s.id === telecomChoice) ? telecomChoice : "";
+  const supplierOptions = suppliers.filter((name) => !sectorChoice || salesSector(config, name) === sectorChoice);
+  const changeSector = (v: typeof sectorChoice) => { setSector(v); setSupplierFilter(""); setTelecom(""); };
   async function exportList() {
     if (!config) return;
     setExportError(undefined); setExporting(true);
@@ -109,18 +116,18 @@ export default function SalesPage() {
   const [page, setPage] = useState(1);
 
   const scoped = useMemo(
-    () => (orders.data ?? []).filter((o) => (!supplier || o.supplier === supplier) && (!typeFilter || (typeIdOf(o.details) ?? UNCLASSIFIED) === typeFilter) && (!activeFilter || !customSearch.trim() || norm(fieldText(o.details?.[activeFilter.key])).includes(norm(customSearch))) && (!month || o.date.startsWith(month)) && (seller == null || o.sellerId === seller) && (inTeam == null || inTeam(o.sellerId, o.date)) && services.includes(o.service ?? "") && !(o.details?.w2l === true && o.details?.w2lAdvanced !== true)),
-    [orders.data, month, seller, services, inTeam, supplier, typeFilter, activeFilter, customSearch],
+    () => (orders.data ?? []).filter((o) => (!supplier || o.supplier === supplier) && (!typeFilter || (typeIdOf(o.details) ?? UNCLASSIFIED) === typeFilter) && (!activeFilter || !customSearch.trim() || norm(fieldText(o.details?.[activeFilter.key])).includes(norm(customSearch))) && (!month || o.date.startsWith(month)) && (seller == null || o.sellerId === seller) && (inTeam == null || inTeam(o.sellerId, o.date)) && (!sector || salesSector(config, o.supplier) === sector) && (sector === "telecom" ? !telecom || o.service === telecom : sector !== "energia" || services.length === SERVICE_LABELS.length || services.includes(o.service ?? "")) && !(o.details?.w2l === true && o.details?.w2lAdvanced !== true)),
+    [orders.data, month, seller, services, inTeam, supplier, typeFilter, activeFilter, customSearch, sector, telecom, config],
   );
   const list = useMemo(() => {
     const s = q.toLowerCase();
     return scoped.filter(
       (o) =>
         (tab === "todas" || inGroup(tab, o.status)) &&
-        (!s || o.number.toLowerCase().includes(s) || o.clientName.toLowerCase().includes(s) || (o.sellerName ?? "").toLowerCase().includes(s) || (o.clientNif ?? "").includes(s) || (o.service ?? "").toLowerCase().includes(s) || contractNo(o).includes(s)),
+        (!s || o.number.toLowerCase().includes(s) || o.clientName.toLowerCase().includes(s) || (o.sellerName ?? "").toLowerCase().includes(s) || (o.clientNif ?? "").includes(s) || (serviceLabel(config, o.service) ?? "").toLowerCase().includes(s) || contractNo(o).includes(s)),
     );
-  }, [scoped, q, tab]);
-  useEffect(() => setPage(1), [q, tab, month, seller, team, services, supplier, typeFilter, customFilter, customSearch]);
+  }, [scoped, q, tab, config]);
+  useEffect(() => setPage(1), [q, tab, month, seller, team, services, supplier, typeFilter, customFilter, customSearch, sector, telecom]);
   const paged = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const cnt = (g: "todas" | Group) => scoped.filter((o) => g === "todas" || inGroup(g, o.status)).length;
   const listIds = useMemo(() => paged.map((o) => o.id), [paged]);
@@ -148,7 +155,7 @@ export default function SalesPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Vendas" title={area?.supplier ? `Vendas · ${area.supplier}` : "Vendas"}>
+      <PageHeader eyebrow="Vendas" title={area?.supplier ? `Vendas · ${area.supplier}` : "Vendas"} subtitle={area?.supplier ? companyKindLabel(sector === "telecom" ? "operador" : "comercializador") : undefined}>
         {area?.supplier && <Link href="/vendas" className="btn">Todas as vendas</Link>}
         <button className="btn" disabled={!list.length || !config || exporting} onClick={() => void exportList()}><Download size={15} /> {exporting ? "A exportar…" : "Exportar Excel"}</button>
         {isAdmin && write && <Link href={area ? areaLink("/vendas/importar", area.id) : "/vendas/importar"} className="btn"><FileSpreadsheet size={15} /> Importar Excel</Link>}
@@ -172,7 +179,7 @@ export default function SalesPage() {
           { key: "anulado", label: "Anuladas", count: cnt("anulado") },
         ]} />
         <div className="ml-auto flex flex-wrap gap-2">
-          <ServiceFilter value={services} onChange={setServices} />
+          {sector === "telecom" ? <TelecomServiceFilter options={telecomOptionsForView} value={telecom} onChange={setTelecom} /> : sector === "energia" ? <ServiceFilter value={services} onChange={setServices} /> : null}
           {isAdmin && <TeamFilter value={team} onChange={setTeam} month={month || undefined} />}
           {isAdmin && <EmployeeFilter month={month} value={seller} onChange={setSeller} onlyIds={teamIds} />}
           <MonthYearFilter value={month} onChange={setMonth} allowAll />
@@ -181,7 +188,10 @@ export default function SalesPage() {
       </div>
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        {!area?.supplier && <Field label="Comercializador" className="min-w-40"><select className="input" value={supplierFilter} onChange={(e) => setSupplierFilter(e.target.value)}><option value="">Todos</option>{suppliers.map((s) => <option key={s}>{s}</option>)}</select></Field>}
+        {!area?.supplier && <>
+          <Field label="Setor" className="min-w-40"><select aria-label="Setor" className="input" value={sectorChoice} onChange={(e) => changeSector(e.target.value as typeof sectorChoice)}><option value="">Todos os setores</option><option value="energia">Energia</option><option value="telecom">Telecomunicações</option></select></Field>
+          <Field label={sectorChoice === "telecom" ? "Operador" : sectorChoice === "energia" ? "Comercializador" : "Empresa"} className="min-w-40"><select aria-label="Filtrar por empresa" className="input" value={supplierFilter} onChange={(e) => { setSupplierFilter(e.target.value); setTelecom(""); }}><option value="">Todas</option>{supplierOptions.map((s) => <option key={s}>{s}</option>)}</select></Field>
+        </>}
         <Field label="Tipo de venda" className="min-w-40"><select className="input" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}><option value="">Todos</option><option value={UNCLASSIFIED}>Sem classificação</option>{config?.types.map((t) => <option key={t.id} value={t.id}>{t.label}{t.archived ? " (arquivado)" : ""}</option>)}</select></Field>
         {!!customFields.length && <>
           <Field label="Filtrar por campo" className="min-w-40"><select className="input" value={customFilter} onChange={(e) => { setCustomFilter(e.target.value); setCustomSearch(""); }}><option value="">Escolher campo</option>{customFields.map((f) => <option key={f.key} value={f.key}>{f.label}{f.archived ? " (arquivado)" : ""}</option>)}</select></Field>
@@ -206,7 +216,7 @@ export default function SalesPage() {
                     <td className="num text-[12.5px] text-ink-2">{contractNo(o) ? o.details?.contractNumber as string : "—"}</td>
                     <td className="num whitespace-nowrap text-[12.5px]">{fmtDate(o.date)}</td>
                     <td><div className="font-medium">{o.clientName}</div>{o.clientNif && <div className="num text-[11px] text-ink-3">{o.clientNif}</div>}</td>
-                    <td className="text-[12.5px] text-ink-2">{[o.supplier, o.service].filter(Boolean).join(" · ") || "—"}</td>
+                    <td className="text-[12.5px] text-ink-2">{[o.supplier, serviceLabel(config, o.service)].filter(Boolean).join(" · ") || "—"}</td>
                     <td className="text-[12.5px] text-ink-2">{typeOf(o)?.label ?? "—"}</td>
                     <td className="text-ink-2">{o.sellerName ?? "—"}</td>
                     {columns.map((f) => {
@@ -256,7 +266,7 @@ export default function SalesPage() {
       </ConfirmDeleteModal>
 
       <Modal open={edit !== null} onClose={() => setEdit(null)} title={edit === "new" ? "Nova venda" : `Venda ${edit?.number ?? ""}`}>
-        {edit !== null && write && <SaleForm key={edit === "new" ? `new-${area?.id ?? "geral"}` : edit.id} area={area} initial={edit === "new" ? null : edit} onClose={() => setEdit(null)} isAdmin={isAdmin} />}
+        {edit !== null && write && <SaleForm key={edit === "new" ? `new-${area?.id ?? "geral"}` : edit.id} area={area} preferredSupplier={edit === "new" ? (supplier || undefined) : undefined} telecomOnly={edit === "new" && sector === "telecom"} initial={edit === "new" ? null : edit} onClose={() => setEdit(null)} isAdmin={isAdmin} />}
       </Modal>
     </div>
   );

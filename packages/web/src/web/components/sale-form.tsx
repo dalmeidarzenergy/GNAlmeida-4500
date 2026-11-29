@@ -1,4 +1,4 @@
-import { fieldsFor, typeIdOf, type WorkspaceArea } from "../../api/shared/workspace-config";
+import { companyKind, companyKindLabel, fieldsFor, serviceLabel, telecomOptions, typeIdOf, type WorkspaceArea } from "../../api/shared/workspace-config";
 import { useWorkspace } from "../queries/workspace";
 import { useState, Fragment } from "react";
 import { ArrowLeft } from "lucide-react";
@@ -9,7 +9,7 @@ import { useCampaigns, campaignState } from "../queries/campaigns";
 import { useCustomSuppliers, useSupplierOverrides } from "../queries/suppliers";
 import { errMsg } from "../lib/format";
 import { StatusHistory } from "./status-history";
-import { CAMPAIGN_FIELDS, SERVICES, SUPPLIER, clientTypeFromNif, fieldOptions, validateDetails, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
+import { CAMPAIGN_FIELDS, SERVICES, SUPPLIER, telecomServiceKey, clientTypeFromNif, fieldOptions, validateDetails, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
 import { CONCELHOS } from "../../api/shared/concelhos";
 
 const IBER = "#4ade80";
@@ -121,23 +121,24 @@ function W2lCheckbox({ checked, onChange }: { checked: boolean; onChange: (v: bo
   );
 }
 
-function ServicePicker({ onPick }: { onPick: (s: string) => void }) {
+function ServicePicker({ options, onPick }: { options: { key: string; label: string; hint?: string }[]; onPick: (s: string) => void }) {
+  if (!options.length) return <p role="status" className="text-sm text-ink-2">Este operador ainda não tem serviços ativos. Configure-os em Definições → Formulários.</p>;
   return (
     <div>
       <p className="mb-4 text-[13.5px] text-ink-2">
         Qual o serviço a aderir?
       </p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {SERVICES.map((s) => (
+        {options.map((s) => (
           <button
             type="button"
-            key={s.label}
-            onClick={() => onPick(s.label)}
+            key={s.key}
+            onClick={() => onPick(s.key)}
             className="flex h-24 flex-col items-center justify-center gap-1 rounded-[14px] border border-line bg-bg transition hover:-translate-y-0.5"
             onMouseEnter={(e) => (e.currentTarget.style.borderColor = IBER)}
             onMouseLeave={(e) => (e.currentTarget.style.borderColor = "")}
           >
-            <span className="font-display text-[16px] font-semibold tracking-wide">{s.label}</span>
+            <span className="font-display text-[16px] font-semibold tracking-wide text-center break-words max-w-full px-2">{s.label}</span>
             <span className="text-[11px] text-ink-3">{s.hint}</span>
           </button>
         ))}
@@ -172,14 +173,14 @@ function initialValues(fields: FieldDef[], initial?: SaleInitial | null): Detail
 }
 
 /** Formulário identificado pelo comercializador, tipo comercial e serviço. */
-export function SaleForm({ initial, onClose, isAdmin, area }: { initial?: SaleInitial | null; onClose: () => void; isAdmin: boolean; area?: WorkspaceArea }) {
+export function SaleForm({ initial, onClose, isAdmin, area, preferredSupplier, telecomOnly = false }: { initial?: SaleInitial | null; onClose: () => void; isAdmin: boolean; area?: WorkspaceArea; preferredSupplier?: string; telecomOnly?: boolean }) {
   const emps = useEmployeeOptions();
   const clients = useClients();
   const campaigns = useCampaigns();
   const save = useSaveSale();
   const remove = useRemoveOrder();
   const workspace = useWorkspace();
-  const [supplier, setSupplier] = useState(initial?.supplier ?? area?.supplier ?? SUPPLIER);
+  const [supplier, setSupplier] = useState(initial?.supplier ?? area?.supplier ?? preferredSupplier ?? (telecomOnly ? "" : SUPPLIER));
   const [typeId, setTypeId] = useState(typeIdOf(initial?.details));
   const [service, setService] = useState<string | null>(initial?.service ?? null);
   const [values, setValues] = useState<Details | null>(null);
@@ -195,13 +196,15 @@ export function SaleForm({ initial, onClose, isAdmin, area }: { initial?: SaleIn
 
   const config = workspace.data?.config;
   if (!config) return <p role="status" className="text-sm text-ink-2">{workspace.isError ? "Não foi possível carregar a configuração da venda." : "A carregar formulário…"}</p>;
-  const supplierOptions = [...new Set([...config.suppliers, ...(initial?.supplier ? [initial.supplier] : [])])];
+  const supplierOptions = [...new Set([...config.suppliers, ...(initial?.supplier ? [initial.supplier] : [])])].filter((s) => !telecomOnly || companyKind(config, s) === "operador");
+  const kind = companyKind(config, supplier);
+  const options = kind === "operador" ? telecomOptions(config, supplier, true).map((s) => ({ key: s.id, label: s.label })) : SERVICES.map((s) => ({ ...s, key: s.label }));
   const typeOptions = config.types.filter((t) => !t.archived || t.id === typeIdOf(initial?.details));
   const dimensions = <div className="mb-5 grid gap-3 sm:grid-cols-2">
-    <Field label="Comercializador">{area?.supplier ? <input className="input" value={area.supplier} readOnly /> : <select className="input" value={supplier} onChange={(e) => setSupplier(e.target.value)}>{supplierOptions.map((s) => <option key={s}>{s}</option>)}</select>}</Field>
+    <Field label={area?.supplier ? companyKindLabel(kind) : telecomOnly ? "Operador" : "Empresa"}>{area?.supplier ? <input aria-label={companyKindLabel(kind)} className="input" value={area.supplier} readOnly /> : <select aria-label={telecomOnly ? "Operador" : "Empresa"} className="input" value={supplier} onChange={(e) => { setSupplier(e.target.value); setService(null); setValues(null); setKnown(null); setError(null); }}>{!supplier && <option value="" disabled>Escolha o operador…</option>}{supplierOptions.map((s) => <option key={s} value={s}>{s} · {companyKindLabel(companyKind(config, s))}</option>)}</select>}</Field>
     <Field label={initial ? "Tipo de venda" : "Tipo de venda *"}><select className="input" value={typeId ?? ""} onChange={(e) => { setError(null); setTypeId(e.target.value || null); }} required={!initial}><option value="" disabled={!!typeId || !initial}>{initial ? "Sem classificação" : "Escolha o tipo…"}</option>{typeOptions.map((t) => <option key={t.id} value={t.id}>{t.label}{t.archived ? " (arquivado)" : ""}</option>)}</select></Field>
   </div>;
-  if (!service) return <>{dimensions}<ServicePicker onPick={setService} /></>;
+  if (!service) return <>{dimensions}{supplier && <ServicePicker options={options} onPick={setService} />}</>;
   const form = fieldsFor(config, service, typeId).map((f) =>
     withCustomSuppliers(f, customSuppliers, removedSuppliers, renamedSuppliers),
   );
@@ -255,7 +258,7 @@ export function SaleForm({ initial, onClose, isAdmin, area }: { initial?: SaleIn
     }}>
       {dimensions}
       <div className="mb-5 flex items-center justify-between rounded-xl border border-line bg-bg px-4 py-3 text-sm">
-        <span>Serviço: <strong>{service}</strong></span>
+        <span>Serviço: <strong>{serviceLabel(config, service)}</strong></span>
         <button type="button" onClick={() => { setService(null); setError(null); }} className="flex items-center gap-1 text-xs text-ink-2 hover:text-ink"><ArrowLeft size={12} /> Alterar serviço</button>
       </div>
       {known && <p className="mb-4 rounded-[10px] border border-line bg-bg px-3 py-2 text-[12px] text-ink-2">Cliente já registado: <strong className="text-ink">{known}</strong>. A venda fica associada a esta ficha.</p>}
@@ -274,7 +277,7 @@ export function SaleForm({ initial, onClose, isAdmin, area }: { initial?: SaleIn
           }
           // A caixa W2L aparece ao lado do campo de Data de Assinatura. Quando
           // ativa, os campos da leed aparecem logo a seguir (antes dos campos seguintes).
-          if (def.key === "signatureDate") {
+          if (def.key === "signatureDate" && !telecomServiceKey.test(service)) {
             const w2lFields = form.filter(f => f.key === "leedNumber" || f.key === "leedCreatedAt" || f.key === "leedStatus" || f.key === "w2lCallDate");
             return (
               <Fragment key={def.key}>

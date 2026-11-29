@@ -28,3 +28,13 @@ export function ServiceFilter({ value, onChange }: { value: string[]; onChange: 
     </fieldset>
   );
 }
+
+/** Sem seleção específica, inclui os serviços antigos e as vendas ainda sem serviço. */
+export function TelecomServiceFilter({ options, value, onChange }: { options: { id: string; label: string }[]; value: string; onChange: (v: string) => void }) {
+  return (
+    <select aria-label="Serviço de telecomunicações" className="input w-auto max-w-full" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Todos os serviços</option>
+      {options.map((s) => <option value={s.id} key={s.id}>{s.label}</option>)}
+    </select>
+  );
+}

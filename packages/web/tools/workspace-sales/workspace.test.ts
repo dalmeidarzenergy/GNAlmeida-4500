@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { effectivePermissions } from "../../src/api/permissions";
-import { DEFAULT_WORKSPACE, fieldsFor, TYPE_KEY, workspaceSchema } from "../../src/api/shared/workspace-config";
+import { canUseSaleService, companyKind, DEFAULT_WORKSPACE, fieldsFor, operatorKeys, serviceLabel, TYPE_KEY, workspaceSchema } from "../../src/api/shared/workspace-config";
 import { autoMap, prepareRow, salesExcelRows } from "../../src/web/lib/sale-import";
 import { areaFirstLink, supplierPanelLink, workspaceNavigation } from "../../src/web/lib/work-areas";
 
@@ -68,4 +68,59 @@ describe("Configuração das vendas", () => {
     expect(parsed).toMatchObject({ saleNumber: "VD-2025-0001", supplier: "ENERGIA TESTE", typeId: "empresarial", service: "LUZ", seller: { id: 4 }, details: { [key]: "0007", contact: "012345678", saleStatus: "Em Fornecimento" } });
     expect(prepareRow(row, mapping, 2, { ...options, fixedSupplier: "IBERDROLA" }).error).toContain("inválido nesta vista");
   });
+});
+
+const telecomConfig = () => {
+  const cfg = fresh();
+  cfg.suppliers.push("MEO", "NOS", "Nova Fibra");
+  cfg.companyKinds["NOVA FIBRA"] = "operador";
+  cfg.telecomServices.push({ id: "tel-fibra", label: "Net e TV", operators: ["MEO", "Nova Fibra"], archived: false });
+  return cfg;
+};
+
+test("carrega documentos anteriores e classifica empresas com possibilidade de correção", () => {
+  const { companyKinds, telecomServices, ...legacy } = telecomConfig();
+  const cfg = workspaceSchema.parse(legacy);
+  expect(cfg.telecomServices).toEqual([]);
+  expect(companyKind(cfg, "meo")).toBe("operador");
+  expect(companyKind(cfg, "Nova Fibra")).toBe("comercializador");
+  expect(companyKind(cfg, "IBERDROLA")).toBe("comercializador");
+  cfg.companyKinds.MEO = "comercializador";
+  expect(operatorKeys(cfg)).not.toContain("MEO");
+});
+
+test("um botão aceite apenas em operadores atribuídos continua identificável depois de arquivado", () => {
+  const cfg = telecomConfig();
+  expect(workspaceSchema.safeParse(cfg).success).toBe(true);
+  const allowed = (company: string, service = "tel-fibra") => canUseSaleService(cfg, company, service);
+  expect(allowed("Nova Fibra")).toBe(true);
+  expect(allowed("MEO")).toBe(true);
+  expect(allowed("NOS")).toBe(false);
+  expect(allowed("IBERDROLA")).toBe(false);
+  expect(allowed("MEO", "LUZ")).toBe(false);
+  expect(allowed("MEO", "tel-outro")).toBe(false);
+  const keys = fieldsFor(cfg, "tel-fibra", null).map((f) => f.key);
+  expect(keys).toContain("saleStatus");
+  for (const key of ["cpe", "cui", "campaign", "w2lCallDate"]) expect(keys).not.toContain(key);
+  cfg.telecomServices[0].archived = true;
+  expect(allowed("MEO")).toBe(false);
+  expect(serviceLabel(cfg, "tel-fibra")).toBe("Net e TV");
+  cfg.telecomServices[0].operators.push("IBERDROLA");
+  expect(workspaceSchema.safeParse(cfg).success).toBe(false);
+});
+
+test("Excel preserva o botão de telecom depois de o renomear e não infere LUZ para um operador", () => {
+  const config = telecomConfig();
+  const [header, cells] = salesExcelRows([{ number: "TEST", supplier: "MEO", service: "tel-fibra", sellerId: 4, sellerName: "QA", clientName: "Cliente teste", clientNif: "900000002", clientPhone: "912345678", date: "2025-01-01", status: "Prospeção", details: {} }], config);
+  const mapping = autoMap(header.map(String), config);
+  const opts = { config, defaultService: "auto", defaultSellerId: null, employees: [{ id: 4, name: "QA", status: "ativo" }], today: "2026-11-29" };
+  config.telecomServices[0].label = "Internet e TV";
+  expect(prepareRow(cells, mapping, 2, opts)).toMatchObject({ service: "tel-fibra", error: null });
+  cells[mapping.indexOf("saleNumber")] = null;
+  cells[mapping.indexOf("service")] = null;
+  expect(prepareRow(cells, mapping, 2, opts).error).toContain("Indique um serviço de telecomunicações");
+  cells[mapping.indexOf("service")] = "Internet e TV";
+  expect(prepareRow(cells, mapping, 2, opts)).toMatchObject({ service: "tel-fibra", error: null });
+  cells[mapping.indexOf("supplier")] = "NOS";
+  expect(prepareRow(cells, mapping, 2, opts).error).toContain("não está disponível");
 });

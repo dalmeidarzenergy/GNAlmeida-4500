@@ -30,8 +30,9 @@ export const workspace = {
     const { config } = input;
     if (document.config.types.some((t) => !config.types.some((x) => x.id === t.id)) ||
         document.config.fields.some((f) => !config.fields.some((x) => x.key === f.key && x.kind === f.kind)) ||
-        document.config.suppliers.some((s) => !config.suppliers.includes(s))) {
-      throw new ORPCError("BAD_REQUEST", { message: "Não pode eliminar tipos, campos ou comercializadores já guardados, nem mudar o formato dos campos. Arquive os tipos e campos que deixaram de ser usados." });
+        document.config.suppliers.some((s) => !config.suppliers.includes(s)) ||
+        document.config.telecomServices.some((s) => !config.telecomServices.some((x) => x.id === s.id))) {
+      throw new ORPCError("BAD_REQUEST", { message: "Não pode eliminar tipos, campos, empresas ou botões já guardados, nem mudar o formato dos campos. Arquive os botões, tipos e campos que deixaram de ser usados." });
     }
     const next = { revision: input.revision + 1, config };
     const value = JSON.stringify(next);

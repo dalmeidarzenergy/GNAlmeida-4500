@@ -219,7 +219,9 @@ export const BASE_SALE_FORM: FieldDef[] = [
   { key: "notes", label: "Observações", kind: "textarea", full: true },
 ];
 
-export const getSaleForm = (service?: string | null) => (service && SERVICE_LABELS.includes(service) ? (SALE_FORMS[service] ?? BASE_SALE_FORM) : null);
+export const telecomServiceKey = /^tel-[a-z0-9-]{1,46}$/;
+const telecomFields = new Set(["name", "nif", "contact", "contractNumber", "signatureDate", "address", "city", "district", "municipality", "saleStatus", "notes"]);
+export const getSaleForm = (service?: string | null) => (service && SERVICE_LABELS.includes(service) ? (SALE_FORMS[service] ?? BASE_SALE_FORM) : service && telecomServiceKey.test(service) ? SALE_FORMS.LUZ.filter((f) => telecomFields.has(f.key)) : null);
 
 /**
  * Amplia um campo de comercializador com os comercializadores acrescentados

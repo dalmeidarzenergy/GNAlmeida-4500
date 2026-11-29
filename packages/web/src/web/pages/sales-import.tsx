@@ -1,4 +1,4 @@
-import { saleSupplierKey, typeIdOf } from "../../api/shared/workspace-config";
+import { canUseSaleService, companyKind, saleSupplierKey, serviceLabel, telecomOptions, typeIdOf } from "../../api/shared/workspace-config";
 import { areaLink, salesContext } from "../lib/work-areas";
 import { useWorkspace } from "../queries/workspace";
 import { useMemo, useRef, useState } from "react";
@@ -90,8 +90,10 @@ export default function SalesImportPage() {
       const keys = keysOf(p.details, p.supplier);
       const candidates = keys.flatMap((key) => byMeter.get(key) ?? []).filter((k) => !contract || !k.contract || k.contract === contract);
       const m = p.saleNumber ? byNumber.get(numberKey(p.supplier, p.saleNumber)) : candidates.sort((a, b) => a.rank - b.rank)[0];
+      const original = m && { number: m.number, line: m.line, service: m.service, typeId: m.typeId };
+      const serviceAllowed = !config || !p.service || m?.service === p.service || canUseSaleService(config, p.supplier, p.service);
       const archivedType = config?.types.some((t) => t.id === p.typeId && t.archived);
-      if (!p.error && (!p.saleNumber || m) && (!archivedType || m?.typeId === p.typeId)) {
+      if (!p.error && serviceAllowed && (!p.saleNumber || m) && (!archivedType || m?.typeId === p.typeId)) {
         if (m) {
           if (contract) m.contract = contract;
           if (!(m.service && p.serviceAuto)) m.service = p.service;
@@ -102,13 +104,14 @@ export default function SalesImportPage() {
           for (const key of keys) add(key, k);
         }
       }
-      return m ? { number: m.number, line: m.line, service: m.service, typeId: m.typeId } : null;
+      return original ?? null;
     });
-  }, [parsed, orders.data, config?.types]);
+  }, [parsed, orders.data, config]);
   const prepared = parsed.map((p, i) => {
     const match = matches[i];
     if (!p.error && p.saleNumber && !match && orders.isSuccess) return { ...p, error: "N.º de venda não encontrado neste comercializador." };
     if (!p.error && config?.types.some((t) => t.id === p.typeId && t.archived) && match?.typeId !== p.typeId) return { ...p, error: "Tipo de venda arquivado: só pode ser mantido em vendas que já o tenham." };
+    if (!p.error && p.service && config && !(match && (match.service === p.service || p.serviceAuto)) && !canUseSaleService(config, p.supplier, p.service)) return { ...p, error: "Este serviço não está disponível para esta empresa." };
     return p;
   });
   const matchOf = new Map(prepared.map((p, i) => [p.row, matches[i]]));
@@ -121,6 +124,9 @@ export default function SalesImportPage() {
     return new Set(ok.map((p) => String(p.details.nif ?? "")).filter((n) => n && !known.has(n))).size;
   }, [ok, clients.data]);
 
+  const importSupplier = area?.supplier ?? defaultSupplier;
+  const operatorImport = companyKind(config, importSupplier) === "operador";
+  const importButtons = config ? telecomOptions(config, area?.supplier ?? undefined, true) : [];
   const mapped = new Set(mapping.filter(Boolean));
   const missing = REQUIRED.filter((k) => !mapped.has(k));
   const shown = view === "ok" ? ok : view === "erros" ? bad : prepared;
@@ -313,12 +319,13 @@ export default function SalesImportPage() {
             )}
 
             <div className="mt-5 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
-              <Field label="Comercializador quando a célula está vazia">{area?.supplier ? <input className="input" readOnly value={area.supplier} /> : <select className="input" value={defaultSupplier} onChange={(e) => setDefaultSupplier(e.target.value)}>{config?.suppliers.map((s) => <option key={s}>{s}</option>)}</select>}</Field>
+              <Field label="Empresa quando a célula está vazia">{area?.supplier ? <input className="input" readOnly value={area.supplier} /> : <select className="input" value={defaultSupplier} onChange={(e) => { setDefaultSupplier(e.target.value); setDefaultService("auto"); }}>{config?.suppliers.map((s) => <option key={s}>{s}</option>)}</select>}</Field>
               <Field label="Tipo de venda quando a célula está vazia"><select className="input" value={defaultTypeId} onChange={(e) => setDefaultTypeId(e.target.value)}><option value="">Manter o atual / sem classificação</option>{config?.types.filter((t) => !t.archived).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></Field>
               <Field label={mapped.has("service") ? "Serviço quando a célula está vazia" : "Serviço das vendas"}>
                 <select aria-label="Serviço por defeito" className="input" value={defaultService} onChange={(e) => setDefaultService(e.target.value)}>
-                  <option value="auto">Detetar pelo CPE / CUI (CPE = LUZ, CUI = GÁS, os dois = DUAL)</option>
-                  {SERVICE_LABELS.map((s) => <option key={s} value={s}>{s}</option>)}
+                  <option value="auto">{operatorImport ? "Usar o serviço indicado no ficheiro" : "Detetar pelo CPE / CUI (CPE = LUZ, CUI = GÁS, os dois = DUAL)"}</option>
+                  {!operatorImport && SERVICE_LABELS.map((s) => <option key={s} value={s}>{s}</option>)}
+                  {importButtons.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
                 </select>
               </Field>
               <Field label={mapped.has("seller") ? "Vendedor quando a célula está vazia" : "Vendedor das vendas"}>
@@ -371,7 +378,7 @@ export default function SalesImportPage() {
                           {!p.error && !m && !p.details.signatureDate && <span className="mt-0.5 block text-[11px] text-amber">Sem data de assinatura: fica com a data de hoje.</span>}
                         </td>
                         <td><div className="font-medium">{cell(p.details.name) || "—"}</div><div className="num text-[11px] text-ink-3">{cell(p.details.nif)}</div></td>
-                        <td className="text-[12.5px]">{p.supplier} · {service ?? "—"}</td>
+                        <td className="text-[12.5px]">{p.supplier} · {serviceLabel(config, service) ?? "—"}</td>
                         <td className="text-[12.5px]">{config?.types.find((t) => t.id === (p.typeId ?? m?.typeId))?.label ?? "—"}</td>
                         <td className="text-[12.5px] text-ink-2">{m && p.sellerDefault ? "mantém o atual" : (p.seller?.name ?? p.sellerRaw) || "—"}</td>
                         <td className="num whitespace-nowrap text-[12.5px]">{typeof p.details.signatureDate === "string" && p.details.signatureDate !== "inválida" ? fmtDate(p.details.signatureDate) : m ? "mantém" : "hoje"}</td>

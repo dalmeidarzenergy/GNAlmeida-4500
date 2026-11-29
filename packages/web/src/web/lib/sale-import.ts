@@ -3,8 +3,8 @@
  * para os campos do formulário da venda. Cada linha do Excel = uma venda, com os dados do cliente na mesma linha.
  */
 import { ALL_CONCELHOS } from "../../api/shared/concelhos";
-import { SERVICE_LABELS, SUPPLIER, fieldOptions, getSaleForm, validateDetails, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
-import { DEFAULT_WORKSPACE, fieldsFor, saleSupplierKey, typeIdOf, type Workspace } from "../../api/shared/workspace-config";
+import { SERVICE_LABELS, SUPPLIER, telecomServiceKey, fieldOptions, getSaleForm, validateDetails, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
+import { canUseSaleService, companyKind, DEFAULT_WORKSPACE, fieldsFor, saleSupplierKey, telecomOptions, typeIdOf, type Workspace } from "../../api/shared/workspace-config";
 import type { CustomSupplier } from "../../api/shared/suppliers";
 
 /** Excecoes aos nomes de origem: escondidos e renomeados. */
@@ -252,7 +252,14 @@ export function convertValue(def: FieldDef, raw: unknown): string | boolean | nu
 }
 
 /** Deteta o serviço pelo texto do Excel. */
-function serviceFrom(raw: unknown): string | null {
+function serviceFrom(raw: unknown, config: Workspace, operator: boolean): string | null {
+  const text = cellText(raw);
+  const code = text.match(/\[(tel-[a-z0-9-]+)\]$/)?.[1] ?? text;
+  if (telecomServiceKey.test(code)) return config.telecomServices.find((s) => s.id === code)?.id ?? null;
+  if (operator) {
+    const named = config.telecomServices.find((s) => saleSupplierKey(s.label) === saleSupplierKey(text));
+    if (named) return named.id;
+  }
   const n = norm(raw);
   if (!n) return null;
   if (n.includes("dual") || (n.includes("luz") && n.includes("gas"))) return "DUAL";
@@ -309,27 +316,31 @@ export function prepareRow(cells: unknown[], mapping: (string | null)[], rowNumb
     if (k && (raw[k] == null || raw[k] === "")) raw[k] = cells[i];
   });
   const has = (k: string) => cellText(raw[k]) !== "";
-  let service = has("service") ? serviceFrom(raw.service) : null;
   let error: string | null = null;
   const warnings: string[] = [];
   const config = opts.config ?? DEFAULT_WORKSPACE;
   const saleNumber = has("saleNumber") ? cellText(raw.saleNumber) : undefined;
   const supplierRaw = has("supplier") ? cellText(raw.supplier) : opts.fixedSupplier ?? opts.defaultSupplier ?? SUPPLIER;
   const supplier = config.suppliers.find((s) => saleSupplierKey(s) === saleSupplierKey(supplierRaw)) ?? supplierRaw;
-  if (!config.suppliers.includes(supplier) || (opts.fixedSupplier && opts.fixedSupplier !== supplier)) error = `Comercializador «${supplierRaw}» inválido nesta vista.`;
+  const operator = companyKind(config, supplier) === "operador";
+  let service = has("service") ? serviceFrom(raw.service, config, operator) : null;
+  if (!config.suppliers.includes(supplier) || (opts.fixedSupplier && opts.fixedSupplier !== supplier)) error = `Empresa «${supplierRaw}» inválido nesta vista.`;
   const typeRaw = has("typeId") ? cellText(raw.typeId) : opts.defaultTypeId;
   const typeCode = typeRaw?.match(/\[([a-z0-9-]+)\]$/)?.[1];
   const type = typeRaw ? config.types.find((t) => t.id === (typeCode ?? typeRaw) || (!typeCode && norm(t.label) === norm(typeRaw))) : undefined;
   if (typeRaw && !type) error ??= `Tipo de venda «${typeRaw}» desconhecido.`;
-  if (has("service") && !service) error = `Serviço "${cellText(raw.service)}" desconhecido (use LUZ, GÁS, DUAL ou SOLAR).`;
+  if (has("service") && !service) error ??= `Serviço «${cellText(raw.service)}» desconhecido.`;
   let serviceAuto = false;
   if (!service && !error) {
     if (opts.defaultService !== "auto") service = opts.defaultService;
+    else if (operator) error = "Indique um serviço de telecomunicações atribuído a este operador.";
     else {
       service = has("cpe") && has("cui") ? "DUAL" : has("cui") ? "GÁS" : "LUZ";
       serviceAuto = true;
     }
   }
+
+  if (service && !saleNumber && !canUseSaleService(config, supplier, service)) error ??= "Este serviço não está disponível para esta empresa.";
 
   const sellerRaw = cellText(raw.seller);
   let seller = sellerRaw ? sellerFrom(opts.employees, sellerRaw) : null;
@@ -385,10 +396,12 @@ export function prepareRow(cells: unknown[], mapping: (string | null)[], rowNumb
 /** Descarrega o modelo Excel com as colunas, um exemplo e os valores aceites. */
 export async function downloadTemplate(custom?: CustomSupplier[], overrides?: SupplierOverrides, config = DEFAULT_WORKSPACE, supplier = SUPPLIER) {
   const XLSX = await import("xlsx");
+  const operator = companyKind(config, supplier) === "operador";
+  const buttons = telecomOptions(config, operator ? supplier : undefined, true);
   const example: Record<string, string> = {
     supplier,
     typeId: config.types.find((t) => !t.archived)?.label ?? "",
-    service: "LUZ",
+    service: operator ? buttons[0]?.label ?? "" : "LUZ",
     seller: "Nome do vendedor",
     contractNumber: "",
     oldSupplier: "EDP Comercial",
@@ -400,7 +413,7 @@ export async function downloadTemplate(custom?: CustomSupplier[], overrides?: Su
     city: "Lisboa",
     municipality: "Lisboa",
     district: "Lisboa",
-    cpe: "PT0002000000000000XX",
+    cpe: operator ? "" : "PT0002000000000000XX",
     voltageLevel: "BTN",
     power: "6,9",
     campaign: "",
@@ -419,7 +432,7 @@ export async function downloadTemplate(custom?: CustomSupplier[], overrides?: Su
   ws["!cols"] = header.map((h) => ({ wch: Math.min(36, Math.max(14, h.length + 2)) }));
 
   const lists: [string, string[]][] = [
-    ["Serviço", SERVICE_LABELS],
+    ["Serviço", [...(operator ? [] : SERVICE_LABELS), ...buttons.map((s) => `${s.label} [${s.id}]`)]],
     [SPECIAL.supplier, config.suppliers],
     [SPECIAL.typeId, config.types.filter((t) => !t.archived).map((t) => t.label)],
     ...allFields(custom, overrides).filter((f) => f.kind === "select").map((f): [string, string[]] => [
@@ -436,7 +449,8 @@ export async function downloadTemplate(custom?: CustomSupplier[], overrides?: Su
     ["Como preencher"],
     ["Cada linha é uma venda. Os dados do cliente (nome, NIF, contacto) vão na mesma linha."],
     ["Obrigatórios: Nome do Cliente, NIF (9 dígitos), Contacto e CPE (LUZ/DUAL) ou CUI (GÁS/DUAL)."],
-    ["Serviço: LUZ, GÁS, DUAL, SOLAR ou MEDEM. Se ficar vazio, a app deteta pelo CPE/CUI."],
+    ["Energia: LUZ, GÁS, DUAL, SOLAR ou MEDEM. Se ficar vazio, a app deteta pelo CPE/CUI."],
+    ["Telecomunicações: indique um serviço configurado para o operador. Use o nome do botão ou o valor da folha Valores."],
     ["Vendedor: nome do funcionário como está na app. Se ficar vazio, usa-se o vendedor escolhido na importação."],
     ["Datas: dd/mm/aaaa. A Data de Assinatura é a data da venda."],
     ["Data do Estado: dia em que a venda passou para o Estado da Venda atual (opcional; sem ela usa-se a data da venda)."],
@@ -465,8 +479,9 @@ export function salesExcelRows(orders: ExportSale[], config: Workspace) {
   const columns = targets(undefined, undefined, config);
   return [[...columns.map(headerOf), "Data do registo (CRM)"], ...orders.map((o) => {
     const type = config.types.find((t) => t.id === typeIdOf(o.details));
+    const button = config.telecomServices.find((s) => s.id === o.service);
     const values: Details = {
-      ...o.details, saleNumber: o.number, supplier: o.supplier, service: o.service,
+      ...o.details, saleNumber: o.number, supplier: o.supplier, service: button ? `${button.label} [${button.id}]` : o.service,
       typeId: type ? `${type.label} [${type.id}]` : null,
       seller: o.sellerId ? `${o.sellerName ?? ""} [#${o.sellerId}]`.trim() : null,
       name: o.clientName, nif: o.clientNif, contact: o.clientPhone, saleStatus: o.status, signatureDate: o.details?.signatureDate ?? null,

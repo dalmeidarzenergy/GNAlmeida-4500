@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { ArrowDownRight, ArrowUpRight, Receipt, ShoppingCart, Target, Zap } from "lucide-react";
 import { SERVICE_LABELS } from "../../api/shared/client-forms";
-import { supplierPanelArea, type WorkspaceArea } from "../../api/shared/workspace-config";
+import { companyKind, companyKindLabel, supplierPanelArea, telecomOptions, type Workspace, type WorkspaceArea } from "../../api/shared/workspace-config";
 import { TrendChart } from "../components/charts";
 import { MonthYearFilter } from "../components/month-year-filter";
 import { SaleForm } from "../components/sale-form";
-import { ServiceFilter } from "../components/service-filter";
+import { ServiceFilter, TelecomServiceFilter } from "../components/service-filter";
 import { Avatar, Field, Modal, PageHeader, Progress, Stat, SubmitRow, Tabs } from "../components/ui/kit";
 import { errMsg, fmtPct, monthLabel, thisMonth } from "../lib/format";
 import { SALE_STATUS } from "../lib/labels";
@@ -93,7 +93,11 @@ function TargetEditor({ area, month, current, onClose }: { area: SupplierArea; m
   </Modal>;
 }
 
-function CommercialOverview({ area }: { area: SupplierArea }) {
+function CommercialOverview({ area, config }: { area: SupplierArea; config: Workspace }) {
+  const kind = companyKind(config, area.supplier);
+  const isTelecom = kind === "operador";
+  const [selectedTelecom, setTelecom] = useState("");
+  const telecom = config.telecomServices.some((s) => s.id === selectedTelecom) ? selectedTelecom : "";
   const me = useMe().data;
   const [month, setMonth] = useState(thisMonth);
   const [sellerId, setSeller] = useState<number | null>(null);
@@ -102,14 +106,15 @@ function CommercialOverview({ area }: { area: SupplierArea }) {
   const [interval, setInterval] = useState<Interval>("6");
   const [newSale, setNewSale] = useState(false);
   const [targetEdit, setTargetEdit] = useState<{ month: string; current: number | null } | null>(null);
-  const query = useSupplierPanel({ areaId: area.id, month, sellerId, teamId, services, months: Number(interval) as 0 | 3 | 6 | 12 });
+  const query = useSupplierPanel({ areaId: area.id, month, sellerId, teamId, services: isTelecom ? (telecom ? [telecom] : undefined) : services, months: Number(interval) as 0 | 3 | 6 | 12 });
   // Não mostrar resultados em cache da associação anterior.
-  const data = !query.isError && query.data?.supplier === area.supplier ? query.data : undefined;
+  const data = !query.isError && query.data?.supplier === area.supplier && query.data.kind === kind ? query.data : undefined;
   // Manter as opções enquanto os novos resultados estão a carregar.
-  const [rememberedOptions, setRememberedOptions] = useState<{ sellerOptions: Option[]; teamOptions: Option[] } | null>(null);
+  const [rememberedOptions, setRememberedOptions] = useState<{ sellerOptions: Option[]; teamOptions: Option[]; historicalServices: string[] } | null>(null);
   if (data && (rememberedOptions?.sellerOptions !== data.sellerOptions || rememberedOptions?.teamOptions !== data.teamOptions)) {
-    setRememberedOptions({ sellerOptions: data.sellerOptions, teamOptions: data.teamOptions });
+    setRememberedOptions({ sellerOptions: data.sellerOptions, teamOptions: data.teamOptions, historicalServices: data.historicalServices });
   }
+  const options = telecomOptions(config).filter((s) => s.operators.includes(area.supplier) || rememberedOptions?.historicalServices.includes(s.id) || s.id === telecom);
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Bom dia" : hour < 20 ? "Boa tarde" : "Boa noite";
   const first = me?.name.trim().split(/\s+/)[0];
@@ -117,12 +122,12 @@ function CommercialOverview({ area }: { area: SupplierArea }) {
   const canEditTarget = me?.role === "admin" && me.permissions.metas?.edit === true;
   const period = month ? monthLabel(month) : "Histórico";
   const intervalLabel = interval === "0" ? "Todo o histórico" : `${interval} meses`;
-  const partial = !!sellerId || !!teamId || services.length < SERVICE_LABELS.length || me?.role === "vendedor" || me?.role === "chefe";
+  const partial = !!sellerId || !!teamId || (isTelecom ? !!telecom : services.length < SERVICE_LABELS.length) || me?.role === "vendedor" || me?.role === "chefe";
 
   return (
     <>
-      <PageHeader title={`${greet}${first ? `, ${first}` : ""}`} eyebrow={period} subtitle={`${area.label} · Comercializador: ${area.supplier}`}>
-        <ServiceFilter value={services} onChange={setServices} />
+      <PageHeader title={`${greet}${first ? `, ${first}` : ""}`} eyebrow={period} subtitle={`${area.label} · ${companyKindLabel(kind)}: ${area.supplier}`}>
+        {isTelecom ? <TelecomServiceFilter options={options} value={telecom} onChange={setTelecom} /> : <ServiceFilter value={services} onChange={setServices} />}
         <ScopeFilter label="Chefe de equipa" all="Todos os chefes de equipa" options={(!query.isError && rememberedOptions?.teamOptions) || []} value={teamId} onChange={setTeam} />
         <ScopeFilter label="Funcionário" all="Todos os funcionários" options={(!query.isError && rememberedOptions?.sellerOptions) || []} value={sellerId} onChange={setSeller} />
         <div className="max-w-full [&>div]:flex-wrap"><MonthYearFilter value={month} onChange={setMonth} allowAll /></div>
@@ -131,7 +136,7 @@ function CommercialOverview({ area }: { area: SupplierArea }) {
       {!data ? (
         query.isFetching || query.isPending ? <PanelMessage>A carregar os indicadores…</PanelMessage>
           : <div role="alert" className="card flex flex-wrap items-center gap-4 p-5 text-sm text-ink-2">
-            {me?.role === "vendedor" && !me.employeeId ? "A sua conta ainda não está associada a um vendedor." : "Não foi possível carregar os indicadores deste comercializador."}
+            {me?.role === "vendedor" && !me.employeeId ? "A sua conta ainda não está associada a um vendedor." : "Não foi possível carregar os indicadores desta empresa."}
             <button type="button" className="btn" onClick={() => void query.refetch()}>Tentar novamente</button>
           </div>
       ) : (
@@ -196,9 +201,10 @@ function CommercialOverview({ area }: { area: SupplierArea }) {
 export default function SupplierPanel({ areaId }: { areaId: string }) {
   const me = useMe();
   const workspace = useWorkspace();
-  const area = workspace.data && !workspace.isError ? supplierPanelArea(workspace.data.config, areaId) : undefined;
+  const config = !workspace.isError ? workspace.data?.config : undefined;
+  const area = config ? supplierPanelArea(config, areaId) : undefined;
   const canView = canViewSupplierPanel(me.data?.permissions);
-  if (area && canView) return <CommercialOverview key={`${area.id}:${area.supplier}`} area={area} />;
+  if (area && config && canView) return <CommercialOverview key={`${area.id}:${area.supplier}:${companyKind(config, area.supplier)}`} area={area} config={config} />;
 
   return (
     <>

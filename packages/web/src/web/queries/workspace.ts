@@ -10,6 +10,7 @@ export function useSaveWorkspace() {
     onSuccess: (data) => {
       qc.setQueryData(orpc.workspace.get.queryOptions().queryKey, data);
       void qc.invalidateQueries({ queryKey: orpc.sales.orders.supplierPanel.key() });
+      void qc.invalidateQueries({ queryKey: orpc.reports.dashboard.key() });
     },
   }));
 }

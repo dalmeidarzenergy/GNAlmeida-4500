@@ -60,3 +60,8 @@
 - O cabeçalho mostra mês, saudação, comercializador, filtros de serviço, chefe de equipa, funcionário e mês/ano, e a ação contextual «Nova venda». Quatro cartões: em fornecimento e variação mensal, meta mensal do comercializador, vendas registadas e em fornecimento no intervalo. O gráfico usa janelas de 3, 6, 12 meses ou todo o histórico até ao mês escolhido.
 - Ranking de vendedores e chefes de equipa (membros + chefe na data da venda) e grelha de vendas por estado; sempre limitados ao comercializador, permissões e filtros. A meta mensal é independente das metas globais e o progresso usa as vendas visíveis do mês da meta. Os totais são por data da venda e os estados são os atuais.
 - Reutilizar controlos, cartões e gráficos do CRM, com leitura em coluna no telemóvel. Sem RH, metas globais ou atalhos para Definições. Contextos inválidos têm um estado indisponível explícito, sem mostrar dados globais.
+
+## Comercializadores e operadores
+- Nas Definições, classificar empresas como Comercializador (Energia) ou Operador (Telecomunicações). Os operadores conhecidos MEO, NOS e Vodafone têm classificação inicial editável.
+- Em Formulários, criar, nomear e arquivar botões de serviço de telecomunicações e escolher os operadores onde aparecem. O identificador não muda quando o botão é renomeado; as vendas anteriores permanecem acessíveis.
+- O formulário Nova venda e os filtros usam a configuração da empresa. O painel global separa Energia e Telecomunicações e não usa metas globais de energia na vista de telecomunicações.

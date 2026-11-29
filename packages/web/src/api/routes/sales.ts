@@ -10,12 +10,13 @@ import {
   SUPPLIER,
   clientTypeFromNif,
   getSaleForm,
+  telecomServiceKey,
   validateDetails,
   withCustomSuppliers,
   type Details,
   type FieldDef,
 } from "../shared/client-forms";
-import { fieldsFor, saleSupplierKey, TYPE_KEY, typeIdOf, type Workspace } from "../shared/workspace-config";
+import { canUseSaleService, companyKind, fieldsFor, saleServiceInput, saleSupplierKey, TYPE_KEY, typeIdOf, type Workspace } from "../shared/workspace-config";
 import { readWorkspace } from "./workspace-config";
 import { createSupplierPanel } from "./supplier-panel";
 import { requireView, requireEdit, requireRoles } from "../middleware/auth";
@@ -134,7 +135,7 @@ function leadFileExt(mime: string, name: string) {
 
 /** Venda: serviço + formulário completo (inclui nome/NIF/contacto do cliente). */
 const saleFormInput = z.object({
-  service: z.enum(SERVICE_LABELS as [string, ...string[]], { message: "Indique o serviço a aderir (LUZ, GÁS, DUAL ou SOLAR)." }),
+  service: saleServiceInput,
   details: detailsSchema,
   supplier: z.string().trim().min(1).max(100).optional(),
   typeId: z.string().max(50).nullable().optional(),
@@ -283,8 +284,18 @@ function resolveSaleSupplier(config: Workspace, requested?: string, areaId?: str
   if (areaId && (!area || !config.menus["/vendas"]?.includes(areaId))) throw new ORPCError("BAD_REQUEST", { message: "A área de vendas já não está disponível." });
   const name = requested ?? area?.supplier ?? current ?? SUPPLIER;
   const supplier = config.suppliers.find((s) => saleSupplierKey(s) === saleSupplierKey(name)) ?? (name === current ? current : undefined);
-  if (!supplier || (area?.supplier && area.supplier !== supplier)) throw new ORPCError("BAD_REQUEST", { message: "Comercializador inválido para esta vista." });
+  if (!supplier || (area?.supplier && area.supplier !== supplier)) throw new ORPCError("BAD_REQUEST", { message: "Empresa inválida para esta vista." });
   return supplier;
+}
+
+function assertCompanyService(config: Workspace, supplier: string, service: string, existing?: { supplier: string; service: string | null; details: Details | null }, details?: Details) {
+  const same = existing?.supplier === supplier && existing.service === service;
+  if (!same && !canUseSaleService(config, supplier, service)) {
+    throw new ORPCError("BAD_REQUEST", { message: "Este serviço não está disponível para esta empresa." });
+  }
+  if (companyKind(config, supplier) === "operador" && details?.w2l === true && (!same || existing?.details?.w2l !== true || telecomServiceKey.test(service))) {
+    throw new ORPCError("BAD_REQUEST", { message: "W2L não está disponível para operadores." });
+  }
 }
 
 function configuredSaleForm(config: Workspace, service: string, type: string | null | undefined, input: Details, existing: Details | null | undefined, base: FieldDef[] | null, importing = false) {
@@ -335,6 +346,9 @@ function splitSaleForm(service: string, details: Details, customForm?: FieldDef[
   const form = customForm ?? getSaleForm(service);
   if (!form) throw new ORPCError("BAD_REQUEST", { message: "Serviço inválido." });
   const values: Details = { ...details };
+  if (telecomServiceKey.test(service)) {
+    for (const key of ["amigo", "w2l", "w2lAdvanced", "w2lCallDate", "koReason"]) delete values[key];
+  }
   // Leads W2L só precisam de nome, NIF e contacto — o resto é opcional.
   if (values.w2l !== true) {
     const err = validateDetails(form, values);
@@ -487,6 +501,7 @@ export const sales = {
       const ownerId = await resolveOwner(context, input.ownerId);
       const { config } = await readWorkspace();
       const supplier = resolveSaleSupplier(config, input.supplier, input.areaId);
+      assertCompanyService(config, supplier, input.service, undefined, input.details);
       // Uma entrada W2L ainda não avançada é uma lead, não uma nova venda comercial.
       const pendingW2l = !input.areaId && input.details.w2l === true && input.details.w2lAdvanced !== true;
       if (!input.typeId && !pendingW2l) throw new ORPCError("BAD_REQUEST", { message: "Indique o tipo de venda." });
@@ -513,6 +528,7 @@ export const sales = {
       if (team && ownerId !== existing.sellerId && (ownerId == null || !team.includes(ownerId))) throw new ORPCError("FORBIDDEN", { message: "O vendedor não pertence à sua equipa." });
       const { config } = await readWorkspace();
       const supplier = resolveSaleSupplier(config, input.supplier, input.areaId, existing.supplier);
+      assertCompanyService(config, supplier, input.service, existing, input.details);
       const raw = { ...input.details, saleStatus: input.details.saleStatus ?? existing.status };
       const { core, details, status, date: formDate } = configuredSaleForm(config, input.service, input.typeId, raw, existing.details, await saleFormWithCustom(input.service));
       const date = details.signatureDate && details.signatureDate !== existing.details?.signatureDate ? formDate : existing.date;
@@ -627,9 +643,10 @@ export const sales = {
           const supplier = resolveSaleSupplier(config, r.supplier, input.areaId);
           const existing = r.saleNumber
             ? (await db.select().from(salesTbl).where(and(eq(salesTbl.number, r.saleNumber), eq(salesTbl.supplier, supplier))))[0]
-            : await findByMeter(r.details, supplier);
+            : companyKind(config, supplier) === "operador" || telecomServiceKey.test(r.service) ? undefined : await findByMeter(r.details, supplier);
           if (r.saleNumber && !existing) throw new ORPCError("BAD_REQUEST", { message: "N.º de venda não encontrado neste comercializador. Deixe o número vazio para importar uma nova venda." });
           const service = existing && r.serviceAuto && existing.service ? existing.service : r.service;
+          assertCompanyService(config, supplier, service, existing, r.details);
           // Numa venda existente, os valores do Excel substituem os atuais; o que não veio no Excel mantém-se.
           let raw: Details = r.details;
           if (existing) {

@@ -1,6 +1,6 @@
 import { SALE_COUNTED, SERVICE_LABELS } from "../shared/client-forms";
 import { z } from "zod";
-import { and, eq, gte, inArray, lte, notInArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, notInArray, or, not, sql, type SQL } from "drizzle-orm";
 import { authed, requireView } from "../middleware/auth";
 import { db } from "../database";
 import { absences, advances, candidates, clients, departments, employees, jobOpenings, payments, sales, saleStatusHistory, salesTargets, teamMemberships, teamPeriods, teams } from "../database/schema";
@@ -9,6 +9,8 @@ import { localWithPhotos } from "../lib/s3";
 import { activeInMonth } from "../shared/hierarchy";
 import { monthWorkdays } from "../shared/workdays";
 import { matchesPlace } from "../shared/concelhos";
+import { companyKind, operatorKeys, saleServiceInput, salesSectors } from "../shared/workspace-config";
+import { readWorkspace } from "./workspace-config";
 import { SUPPLIER_EXCLUDED_STATUS, normalizeSupplier } from "../shared/suppliers";
 
 const FORECAST_COUNTED = ["Em Fornecimento", "Control", "Em Processo", "Prospeção", "Pedido", "Pendente", "Lead", "Não Contactado", "Agendado", "Orçamento Enviado", "Negociação", "Fechado", "Contrato Enviado", "Em Instalação", "Ativado"];
@@ -209,13 +211,14 @@ function monthRangeKeys(start: string, end: string) {
 /** Filtro de local da venda: distrito e/ou concelho (opcionais). */
 type PlaceFilter = { district?: string | null; municipality?: string | null };
 
-async function salesReport(months: number, sellerId: SellerScope, end?: string, services: string[] = DEFAULT_SERVICES, place: PlaceFilter = {}) {
+async function salesReport(months: number, sellerId: SellerScope, end?: string, services: string[] | null = DEFAULT_SERVICES, place: PlaceFilter = {}, commercialScope?: SQL) {
   const sellerCond = sellerWhere(sellerId);
+  const serviceCond = services ? inArray(sales.service, services) : undefined;
   // months = 0 → "todos os meses": desde a primeira venda no âmbito até ao mês escolhido.
   let keys: string[];
   if (months === 0) {
     const endKey = monthKeys(1, end)[0];
-    const [first] = await db.select({ d: sql<string | null>`min(${sales.date})` }).from(sales).where(sellerCond);
+    const [first] = await db.select({ d: sql<string | null>`min(${sales.date})` }).from(sales).where(and(sellerCond, commercialScope, commercialScope ? and(serviceCond, lte(sales.date, `${endKey}-31`)) : undefined));
     keys = monthRangeKeys((first?.d ?? `${endKey}-01`).slice(0, 7), endKey);
   } else {
     keys = monthKeys(months, end);
@@ -246,7 +249,7 @@ async function salesReport(months: number, sellerId: SellerScope, end?: string, 
     .from(sales)
     .innerJoin(clients, eq(clients.id, sales.clientId))
     .leftJoin(employees, eq(employees.id, sales.sellerId))
-    .where(and(gte(sales.date, from), lte(sales.date, to), sellerCond, inArray(sales.service, services)))
+    .where(and(gte(sales.date, from), lte(sales.date, to), sellerCond, serviceCond, commercialScope))
     .then((list) => (place.district || place.municipality ? list.filter((r) => matchesPlace(r, place.district, place.municipality)) : list));
   const counted = rows.filter((r) => COUNTED.includes(r.status));
   const byMonth = keys.map((k) => {
@@ -835,7 +838,8 @@ export const reports = {
       if (context.role === "rh") return null;
       return evolutionReport(input.granularity, input.month, await resolveScope(context, input.sellerId, input.teamId), input.services);
     }),
-  dashboard: authed.input(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional(), months: z.number().int().min(0).max(240).optional(), sellerId: z.number().nullable().optional(), teamId: z.number().nullable().optional(), services: servicesInput }).optional()).handler(async ({ input, context }) => {
+  dashboard: authed.input(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional(), months: z.number().int().min(0).max(240).optional(), sellerId: z.number().nullable().optional(), teamId: z.number().nullable().optional(), services: z.array(saleServiceInput).min(1).max(100).optional(), sector: z.enum(salesSectors).default("energia") }).optional()).handler(async ({ input, context }) => {
+    const sector = input?.sector ?? "energia";
     const all = !input?.month;
     const month = input?.month || new Date().toISOString().slice(0, 7);
     const showSales = context.role !== "rh";
@@ -845,14 +849,23 @@ export const reports = {
     let target = 0;
     if (showSales) {
       const sellerId = await resolveScope(context, input?.sellerId, input?.teamId);
-      // Sem mês escolhido: o período do gráfico passa a ser o histórico completo.
-      salesData = await salesReport(all ? 0 : (input?.months ?? 6), sellerId, month, input?.services);
-      monthData = all ? salesData : await salesReport(1, sellerId, month, input?.services);
-      const t = await db
-        .select({ total: sql<number>`coalesce(sum(${salesTargets.target}),0)` })
-        .from(salesTargets)
-        .where(and(eq(salesTargets.month, month), await targetWhere(sellerId, month)));
-      target = Number(t[0]?.total ?? 0);
+      const { config } = await readWorkspace();
+      const keys = operatorKeys(config);
+      const isOperator = or(inArray(sql`upper(trim(${sales.supplier}))`, keys), inArray(sales.supplier, config.suppliers.filter((name) => companyKind(config, name) === "operador")))!;
+      const scope = sector === "telecom"
+        ? and(isOperator, sql`(json_type(${sales.details}, '$.w2l') is not 'true' or json_type(${sales.details}, '$.w2lAdvanced') is 'true')`)
+        : not(isOperator);
+      const services = sector === "energia" && SERVICE_LABELS.every((s) => input?.services?.includes(s))
+        ? null : input?.services ?? (sector === "telecom" ? null : DEFAULT_SERVICES);
+      salesData = await salesReport(all ? 0 : (input?.months ?? 6), sellerId, month, services, {}, scope);
+      monthData = all ? salesData : await salesReport(1, sellerId, month, services, {}, scope);
+      if (sector === "energia") {
+        const t = await db
+          .select({ total: sql<number>`coalesce(sum(${salesTargets.target}),0)` })
+          .from(salesTargets)
+          .where(and(eq(salesTargets.month, month), await targetWhere(sellerId, month)));
+        target = Number(t[0]?.total ?? 0);
+      }
     }
     // Contagem de vendas "Em Fornecimento" (as metas são por número de vendas).
     // Com "todos os meses" o total é o do período inteiro, não o de um mês.
@@ -860,6 +873,7 @@ export const reports = {
     const prevMonth = all ? 0 : (salesData?.byMonth.at(-2)?.orders ?? 0);
     return {
       role: context.role,
+      sector,
       month,
       all,
       sales: salesData && monthData ? { ...salesData, monthTotal, prevMonth, target, month: monthData } : null,
