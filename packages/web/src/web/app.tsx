@@ -1,11 +1,13 @@
 import { Suspense, lazy } from "react";
-import { Route, Switch } from "wouter";
+import { Redirect, Route, Switch } from "wouter";
 import { Provider } from "./components/provider";
 import { Protected } from "./components/protected";
 import SignInPage from "./pages/sign-in";
-import Dashboard from "./pages/index";
+import WorkAreaSelector from "./pages/work-area-selector";
+import { PANEL_PATH } from "./lib/work-areas";
 
 /** Páginas carregadas só quando abertas (code-splitting), para o bundle inicial ficar leve. */
+const Dashboard = lazy(() => import("./pages/index"));
 const EmployeesPage = lazy(() => import("./pages/employees"));
 const DepartmentsPage = lazy(() => import("./pages/departments"));
 const TeamsPage = lazy(() => import("./pages/teams"));
@@ -98,7 +100,8 @@ const routes: [string, React.ComponentType][] = [
   ["/assinaturas", AssinaturasPage],
   ["/propostas", PropostasPage],
   ["/completar-iban", CompletarIbanPage],
-  ["/", Dashboard],
+  [PANEL_PATH, Dashboard],
+  ["/", WorkAreaSelector],
 ];
 
 function App() {
@@ -116,9 +119,7 @@ function App() {
           </Route>
         ))}
         <Route>
-          <Protected>
-            <Dashboard />
-          </Protected>
+          <Redirect to="/" replace />
         </Route>
       </Switch>
     </Provider>

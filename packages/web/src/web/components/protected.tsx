@@ -3,7 +3,8 @@ import { Redirect, useLocation } from "wouter";
 import { Loader2 } from "lucide-react";
 import { authClient } from "../lib/auth";
 import { useMe } from "../queries/me";
-import { AppShell, canAccess } from "./app-shell";
+import { AppShell } from "./app-shell";
+import { canAccess } from "../lib/work-areas";
 
 function Loading() {
   return (
@@ -20,6 +21,6 @@ export function Protected({ children }: { children: ReactNode }) {
   if (isPending) return <Loading />;
   if (!session) return <Redirect to="/entrar" />;
   if (me.isLoading) return <Loading />;
-  if (me.data && !canAccess("/" + loc.split("/")[1], me.data.permissions)) return <Redirect to="/" />;
+  if (!canAccess(loc, me.data?.permissions)) return <Redirect to="/" replace />;
   return <AppShell>{children}</AppShell>;
 }

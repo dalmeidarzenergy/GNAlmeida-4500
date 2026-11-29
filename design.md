@@ -45,3 +45,8 @@
 - O nome do concelho abre um detalhe só para perfis com acesso global a Vendas. A interface separa o total em fornecimento do total de todos os estados e agrupa os registos por funcionário e mês/ano da venda, com referências e estado atual, sem dados de clientes.
 - Cada linha tem uma ação «PDF», também para perfis de consulta. O ficheiro A4 usa branco e azul-petróleo, um mapa numerado ligado às tabelas e cabeçalhos repetidos na paginação; a secção de penetração só existe no PDF de quem tem acesso global a Vendas.
 - «Exportar PDF» fica ao lado de «Importar Excel» e também está disponível em consulta. Exporta a tabela completa dos resultados filtrados em A4 horizontal, com resumo dos filtros e cabeçalhos repetidos. Não inclui as fichas individuais nem dados de Vendas sem acesso global.
+
+## Seletor de áreas
+- A entrada autenticada abre «Onde vamos trabalhar?», com sete opções na ordem pedida e um atalho separado para o Painel geral, sujeito a permissão. O ecrã usa Sora, Poppins e as cores atuais do CRM, em ambos os temas, sem menu lateral.
+- A grelha tem três colunas em ecrãs largos, duas em ecrãs médios e uma no telemóvel. As áreas acessíveis têm seta e foco visível; «Em breve» e «Sem acesso» distinguem estados indisponíveis sem depender só da cor.
+- O menu lateral das páginas acompanha a área da rota e mostra apenas módulos permitidos; «Mudar de área» regressa ao seletor, também na gaveta móvel.
