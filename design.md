@@ -45,3 +45,8 @@
 - O nome do concelho abre um detalhe só para perfis com acesso global a Vendas. A interface separa o total em fornecimento do total de todos os estados e agrupa os registos por funcionário e mês/ano da venda, com referências e estado atual, sem dados de clientes.
 - Cada linha tem uma ação «PDF», também para perfis de consulta. O ficheiro A4 usa branco e azul-petróleo, um mapa numerado ligado às tabelas e cabeçalhos repetidos na paginação; a secção de penetração só existe no PDF de quem tem acesso global a Vendas.
 - «Exportar PDF» fica ao lado de «Importar Excel» e também está disponível em consulta. Exporta a tabela completa dos resultados filtrados em A4 horizontal, com resumo dos filtros e cabeçalhos repetidos. Não inclui as fichas individuais nem dados de Vendas sem acesso global.
+
+## Assistente do CRM
+- Botão flutuante no canto inferior direito das páginas autenticadas, painel compacto com superfícies e tipografia do CRM; mantém a conversa durante a navegação, sem guardar transcrições no servidor.
+- Ajuda em português, com consultas de leitura limitadas ao âmbito atual de vendas e clientes. O modelo recebe contagens e estados, nunca campos pessoais dos registos.
+- Administradores podem rever e aplicar alterações textuais, avisos e atalhos permitidos no Painel e desfazer a última alteração. Pedidos de código geram apenas uma proposta textual. Sem alterações à identidade, navegação ou permissões existentes.

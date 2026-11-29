@@ -13,6 +13,7 @@ import { rulesRoute } from "./routes/rules";
 import { advancesRoute } from "./routes/advances";
 import { filtragemRoute } from "./routes/filtragem";
 import { sales } from "./routes/sales";
+import { crmAssistant } from "./routes/crm-assistant";
 import { reports } from "./routes/reports";
 import { campaigns } from "./routes/campaigns";
 import { suppliersRoute } from "./routes/suppliers";
@@ -46,6 +47,7 @@ export const router = {
   advances: advancesRoute,
   filtragem: filtragemRoute,
   sales,
+  crmAssistant,
   reports,
   campaigns,
   suppliersRoute,

@@ -3,6 +3,8 @@ import { Link } from "wouter";
 import { ArrowUpRight, ArrowDownRight, Zap, Target, ShoppingCart, Receipt, Users, CalendarOff, Clock, Briefcase, AlertTriangle } from "lucide-react";
 import { useDashboard } from "../queries/reports";
 import { useMe } from "../queries/me";
+import { useCrmAppearance } from "../queries/crm-assistant";
+import { DASHBOARD_LINKS } from "../../api/shared/crm-assistant";
 import { PageHeader, Stat, Progress, Avatar, Tabs } from "../components/ui/kit";
 import { MonthYearFilter } from "../components/month-year-filter";
 import { EmployeeFilter } from "../components/employee-filter";
@@ -26,6 +28,7 @@ function Delta({ cur, prev }: { cur: number; prev: number }) {
 
 export default function Dashboard() {
   const me = useMe();
+  const appearance = useCrmAppearance().data?.appearance;
   const [selMonth, setSelMonth] = useState(thisMonth());
   const [seller, setSeller] = useState<number | null>(null);
   const [team, setTeam] = useState<number | null>(null);
@@ -56,7 +59,7 @@ export default function Dashboard() {
 
   return (
     <div>
-      <PageHeader eyebrow={monthLabel(month)} title={`${greet}${firstName ? `, ${firstName}` : ""}`}>
+      <PageHeader eyebrow={monthLabel(month)} title={appearance?.title ?? `${greet}${firstName ? `, ${firstName}` : ""}`}>
         {sales && <ServiceFilter value={services} onChange={setServices} />}
         {sales && (me.data?.role === "admin" || me.data?.role === "rh") && <TeamFilter value={team} onChange={setTeam} month={selMonth} />}
         {sales && (me.data?.role === "admin" || me.data?.role === "rh") && <EmployeeFilter month={selMonth} value={seller} onChange={setSeller} onlyIds={teamIds} />}
@@ -67,6 +70,9 @@ export default function Dashboard() {
           </Link>
         )}
       </PageHeader>
+      {appearance?.subtitle && <p className="mb-4 break-words text-sm text-ink-2">{appearance.subtitle}</p>}
+      {appearance?.notice && <aside aria-label="Aviso do Painel" className="mb-4 flex items-start gap-3 rounded-xl border border-volt/25 bg-volt/5 px-4 py-3 text-sm"><AlertTriangle size={17} className="mt-0.5 shrink-0 text-volt" /><p className="min-w-0 whitespace-pre-wrap break-words">{appearance.notice}</p></aside>}
+      {!!appearance?.shortcuts.length && <nav aria-label="Atalhos do Painel" className="mb-5 flex flex-wrap gap-2">{appearance.shortcuts.map((key) => <Link key={key} to={DASHBOARD_LINKS[key].path} className="btn btn-ghost"><ArrowUpRight size={14} /> {DASHBOARD_LINKS[key].label}</Link>)}</nav>}
 
       {unlinked && (
         <div className="card rise mb-6 flex items-start gap-3 border-amber/30 bg-amber/5 p-4 text-[13px]">

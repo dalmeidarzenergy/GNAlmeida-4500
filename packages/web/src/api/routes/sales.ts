@@ -205,6 +205,13 @@ async function scopeSellerIds(ctx: Ctx) {
   return null;
 }
 
+/** O mesmo âmbito das listagens, também usado nas consultas de leitura do assistente. */
+export async function salesOwnerScope(ctx: Ctx, column: typeof salesTbl.sellerId | typeof clients.ownerId) {
+  const own = scopeSeller(ctx);
+  const team = await scopeSellerIds(ctx);
+  return own ? eq(column, own) : team ? inArray(column, team.length ? team : [-1]) : undefined;
+}
+
 /**
  * As vendas so podem ser atribuidas a quem esta ativo. Suspensos e inativos
  * ficam de fora, tal como quem ja nao existe na tabela de funcionarios.
@@ -328,8 +335,7 @@ async function upsertSaleClient(ctx: Ctx, core: { name: string; nif: string; pho
 export const sales = {
   clients: {
     list: requireView("clientes").handler(async ({ context }) => {
-      const own = scopeSeller(context);
-      const teamScope = await scopeSellerIds(context);
+      const scope = await salesOwnerScope(context, clients.ownerId);
       return db
         .select({
           id: clients.id,
@@ -349,7 +355,7 @@ export const sales = {
         })
         .from(clients)
         .leftJoin(employees, eq(employees.id, clients.ownerId))
-        .where(own ? eq(clients.ownerId, own) : teamScope ? inArray(clients.ownerId, teamScope.length ? teamScope : [-1]) : undefined)
+        .where(scope)
         .orderBy(clients.name);
     }),
     create: requireEdit("clientes").input(clientInput).handler(async ({ input, context }) => {
@@ -386,8 +392,7 @@ export const sales = {
   },
   orders: {
     list: requireView("vendas").handler(async ({ context }) => {
-      const sellerId = scopeSeller(context);
-      const teamScope = await scopeSellerIds(context);
+      const scope = await salesOwnerScope(context, salesTbl.sellerId);
       return db
         .select({
           id: salesTbl.id,
@@ -411,7 +416,7 @@ export const sales = {
         .from(salesTbl)
         .innerJoin(clients, eq(clients.id, salesTbl.clientId))
         .leftJoin(employees, eq(employees.id, salesTbl.sellerId))
-        .where(sellerId ? eq(salesTbl.sellerId, sellerId) : teamScope ? inArray(salesTbl.sellerId, teamScope.length ? teamScope : [-1]) : undefined)
+        .where(scope)
         .orderBy(desc(salesTbl.date), desc(salesTbl.id));
     }),
     /** Nova venda IBERDROLA: grava o formulário completo; o cliente é reutilizado (id ou NIF) ou criado. */
