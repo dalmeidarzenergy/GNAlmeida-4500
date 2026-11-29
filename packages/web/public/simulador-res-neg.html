@@ -28,11 +28,12 @@ input,select{width:100%;padding:9px;border:1px solid var(--bd);border-radius:8px
 .meta{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mu)}
 .sv{color:var(--g);font-weight:700}.ex{color:var(--bad);font-weight:700}
 .tag{font-size:11px;padding:1px 7px;border-radius:9px;background:var(--gl);color:var(--gd);margin-left:6px}
-.note{font-size:12px;color:var(--mu)}.hide{display:none}.nocur .sv,.nocur .ex{display:none}
+.note{font-size:12px;color:var(--mu)}.hide{display:none}[hidden]{display:none!important}.nocur .sv,.nocur .ex{display:none}
 .tabs{display:flex;gap:6px;margin-bottom:12px}.tabs button{flex:1;padding:9px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);border-radius:8px;font:inherit;cursor:pointer}.tabs button.on,.up button{background:var(--gl);border-color:var(--g);color:var(--gd);font-weight:600}.up{display:none;border:2px dashed var(--bd);border-radius:10px;padding:14px;margin-bottom:12px;text-align:center}.up button{margin-top:8px;padding:9px 16px;border:1px solid var(--g);border-radius:8px;font:inherit;cursor:pointer}.dl{display:none;margin:4px 0 14px;padding:10px 18px;border:1px solid var(--g);border-radius:8px;background:var(--gl);color:var(--gd);font:inherit;font-weight:600;cursor:pointer}#st{margin-top:8px;font-size:13px;color:var(--mu)}
 </style></head><body><main>
 <h1>Simulador de campanhas RES/NEG</h1>
 <p class="s">Indica o consumo e o que pagas hoje e vê qual a campanha mais barata.</p>
+<div id="aiBill" class="card" style="display:none" aria-live="polite"><b>Rascunho de fatura · Assistente IA</b><p id="aiBillStatus" class="note" role="status">A receber os dados da fatura…</p><button type="button" id="aiBillReview" style="display:none" onclick="confirmInvoiceDraft()">Rever e calcular</button></div>
 <div class="card"><div class="tabs"><button id="tM" class="on" onclick="tab(false)">Manual</button><button id="tH" onclick="tab(3)">Histórico</button><button id="tC" onclick="tab(2)">Campanhas</button></div>
 <div class="up" id="hp" style="text-align:left"><b>Histórico de propostas</b> <span class="note">(guardado neste browser)</span><div style="margin:6px 0"><input id="hq" type="text" placeholder="Pesquisar por nome ou NIF" oninput="renderHist()"></div><div id="hl"></div><div style="text-align:center;margin-top:8px"><button id="hclr" onclick="clearHist()">Apagar todo o histórico</button></div></div>
 <div class="up" id="cp" style="text-align:left"><div class="note" id="catn" style="margin-bottom:6px"></div><div style="margin:6px 0"><label>Palavra-passe de administrador (publica as alterações para todos os utilizadores do site)</label><input id="adm" type="password" autocomplete="off"></div><b>Campanhas carregadas</b> <span class="note">(guardadas neste browser)</span><div id="cl"></div>
@@ -138,11 +139,12 @@ const cost=o.tax?taxed(pc,en2,sv,o):pc+en2+sv;
 const ipy=365/o.days,B=c.bo&&o.bon?{a:c.bo[0],p:c.bo[1],n:Math.round(c.bo[0]/c.bo[1])}:null,y=cost*ipy,bo=B?Math.min(B.a,B.p*ipy):0,bo2=B?Math.min(B.a-bo,B.p*ipy):0;
 return{pex:c.ex!=null?c.ex*(1-ed/100):null,pbase:c.ex!=null?c.base*(1-ed/100):null,c,cost,y1:y-bo,y2:y-bo2,yn:y,bo,bo2,B,bl:B?[{...B,t:g?'gás':'luz'}]:[],pc,en:en2,sv,fxe:fx*(1-fd/100),ee:en*(1-ed/100),pfv,pv}}
 const isDualC=c=>c.r=='MCASAGAS268'||/dual/i.test(c.n);
-function run(){const sv0=$('seg').value,dual=sv0[0]=='d',seg=dual?(sv0=='dr'?'lr':'ln'):sv0,g=seg[0]=='g',L=seg[0]=='l';$('wDual').style.display=dual?'grid':'none';$('wSvc2').style.display=dual?'flex':'none';
+let invoiceReview=new URLSearchParams(location.search).get('rascunho')==='1',invoiceService=null;
+function run(){const sv0=$('seg').value||(invoiceService==='gas'?'gr':invoiceService==='dual'?'dr':'lr'),dual=sv0[0]=='d',seg=dual?(sv0=='dr'?'lr':'ln'):sv0,g=seg[0]=='g',L=seg[0]=='l';$('wDual').style.display=dual?'grid':'none';$('wSvc2').style.display=dual?'flex':'none';
 $('wPot').classList.toggle('hide',g);$('wTar').classList.toggle('hide',g);$('wEsc').classList.toggle('hide',!(g||dual));
 $('wOm').classList.toggle('hide',g||!$('ci').checked);$('wCi').style.display=(seg=='lr'||seg=='ln')?'flex':'none';$('wTos').classList.toggle('hide',true);$('wCb').style.display=seg=='lr'?'flex':'none';$('lcpe').textContent=g?'CUI (ponto de entrega do gás)':'CPE (ponto de entrega da luz)';const tri=!g&&$('tar').value=='t',bi=!g&&($('tar').value=='b'||tri);$('wVz').classList.toggle('hide',!bi||tri);$('wTri').style.display=tri?'grid':'none';$('kwh').readOnly=tri;$('wApot').style.display=g?'none':'block';$('wAe').style.display=(!g&&!bi)?'block':'none';$('wAfv').style.display=(bi&&!tri)?'block':'none';$('wAp').style.display=tri?'block':'none';$('wAc').style.display=tri?'block':'none';$('wAv').style.display=bi?'block':'none';$('wAg').style.display=(g||dual)?'contents':'none';
 $('svcT').innerHTML=g?'<b>MGI – Manutenção Gás Iberdrola</b> (+2% desconto, 6,95 €/mês)':'Proteção Elétrica PEL (+2% desconto, 5,95 €/mês)';
-const hasTs=seg=='lr'||seg=='gr';$('wTs').style.display=hasTs?'flex':'none';const tsOn=hasTs&&$('ts').checked,tsOk=tsOn&&(seg=='lr'?P[+$('pot').value]<=6.9:+$('esc').value<=1),tsMsg=tsOn&&!tsOk?(seg=='lr'?'Tarifa social: só se aplica até 6,9 kVA. Com esta potência perdes o benefício, por isso não foi aplicada.':'Tarifa social de gás: só se aplica aos escalões 1 e 2, por isso não foi aplicada.'):(tsOk?'Tarifa social aplicada (desconto na tarifa de acesso às redes, igual em todas as campanhas).':'');const o={seg,ts:tsOk,tax:$('tx').value=='1',tos:+$('tos').value||0,kwh:+$('kwh').value||0,days:+$('days').value||30,pi:+$('pot').value,bi,vz:Math.min(100,Math.max(0,+$('vz').value||0))/100,esc:+$('esc').value,om:+$('om').value||0,fe:$('fe').checked,ddc:$('ddc').checked,svc:$('svc').checked,bon:$('bon').checked};
+const hasTs=seg=='lr'||seg=='gr';$('wTs').style.display=hasTs?'flex':'none';if(invoiceReview)return;const tsOn=hasTs&&$('ts').checked,tsOk=tsOn&&(seg=='lr'?P[+$('pot').value]<=6.9:+$('esc').value<=1),tsMsg=tsOn&&!tsOk?(seg=='lr'?'Tarifa social: só se aplica até 6,9 kVA. Com esta potência perdes o benefício, por isso não foi aplicada.':'Tarifa social de gás: só se aplica aos escalões 1 e 2, por isso não foi aplicada.'):(tsOk?'Tarifa social aplicada (desconto na tarifa de acesso às redes, igual em todas as campanhas).':'');const o={seg,ts:tsOk,tax:$('tx').value=='1',tos:+$('tos').value||0,kwh:+$('kwh').value||0,days:+$('days').value||30,pi:+$('pot').value,bi,vz:Math.min(100,Math.max(0,+$('vz').value||0))/100,esc:+$('esc').value,om:+$('om').value||0,fe:$('fe').checked,ddc:$('ddc').checked,svc:$('svc').checked,bon:$('bon').checked};
 if(tri){const tp=+$('tpo').value||0,tc=+$('tch').value||0,tv=+$('tva').value||0,tt=tp+tc+tv;o.kwh=tt;o.vz=tt>0?tv/tt:0;o.tri={p:tp,c:tc,v:tv};$('kwh').value=tt}
 let cur=+($('tx').value=='1'?$('cur2'):$('cur')).value||0,cy=cur*365/o.days;const curL=cur;let gasR=null,oG=null,gcur=0;
 let rs=D[seg].filter(c=>ativa(c)&&(c.r!='MCASA264B100'||$('cb').checked)&&(!!c.idx===$('ci').checked)&&(seg!='gr'||!isDualC(c))).map(c=>calc(c,o)).filter(Boolean).sort((a,b)=>a.y1-b.y1);
@@ -161,7 +163,7 @@ h+=`<div class="row${i?'':' best'}"><div class="top"><span><span class="nm">${i+
 $('out').className=cur<=0?'nocur':'';$('out').innerHTML=(tsMsg?`<div class="card note">${tsMsg}</div>`:'')+(dual?`<div class="card note">Gás dual: ${lnk(gasR.c)} – ${eur(gasR.cost)} por fatura (atual ${eur(gcur)}). Os valores abaixo somam luz + gás.</div>`:'')+h;
 $('nt').textContent=buildObs(o,rs,dual,gasR,oG);pintarProposta(false)}
 function setTx(v){$('tx').value=v;$('vC').classList.toggle('on',v==1);$('vS').classList.toggle('on',v==0);run()}
-function tab(a){$('tM').classList.toggle('on',!a);$('tC').classList.toggle('on',a===2);$('tH').classList.toggle('on',a===3);$('cp').style.display=a===2?'block':'none';$('hp').style.display=a===3?'block':'none';if(a===2)renderCamp();if(a===3&&typeof renderHist==='function')renderHist();$('wProp').classList.toggle('hide',!!a==true)}
+function tab(a){if(invoiceReview&&a)return;$('tM').classList.toggle('on',!a);$('tC').classList.toggle('on',a===2);$('tH').classList.toggle('on',a===3);$('cp').style.display=a===2?'block':'none';$('hp').style.display=a===3?'block':'none';if(a===2)renderCamp();if(a===3&&typeof renderHist==='function')renderHist();$('wProp').classList.toggle('hide',!!a==true)}
 const PR='Lê esta fatura portuguesa de eletricidade ou gás natural e responde SÓ com JSON: {"tipo":"luz"|"gas","segmento":"residencial"|"negocios"|"condominios"|null,"kwh":consumo total do período em kWh,"valor_sem_iva":soma de potência/termo fixo + energia (incluindo acessos às redes) SEM IVA e SEM impostos e taxas (IEC, contribuição audiovisual, DGEG, taxas),"valor_total":total a pagar da fatura COM IVA e todas as taxas,"dias":dias do período de faturação,"potencia_kva":número ou null,"tarifa":"simples" se a energia tem um único preço, "bi" se tem dois períodos (vazio e fora de vazio), "tri" se tem três (ponta, cheias e vazio), "outro" para qualquer outra estrutura,"tarifa_outro":descrição da tarifa se for "outro" ou null,"periodos":lista com UMA entrada por cada linha de energia com consumo faturado, {"nome":nome da linha tal como aparece na fatura (ex. Energia, Vazio, Fora de vazio, Ponta, Cheias),"kwh":consumo,"preco":€/kWh SEM IVA}; se a fatura tem um único preço de energia a lista tem só uma entrada (não inventes períodos),"kwh_vazio":kWh em vazio ou null,"escalao_gas":1 a 4 ou null,"tarifa_social":true|false,"nome":nome do titular/cliente,"nif":NIF do cliente (9 dígitos),"cpe_cui":código CPE (luz) ou CUI (gás),"morada":morada de instalação / local de consumo ou null,"kwh_ponta":kWh em ponta ou null,"kwh_cheias":kWh em cheias ou null,"preco_potencia":preço da potência contratada em €/dia SEM IVA (se vier por mês, divide pelos dias) – para fatura de gás, o termo fixo €/dia SEM IVA,"preco_energia":preço da energia €/kWh SEM IVA da tarifa simples (ou do gás) ou null,"preco_fora_vazio":€/kWh SEM IVA ou null,"preco_vazio":€/kWh SEM IVA ou null,"preco_ponta":€/kWh SEM IVA ou null,"preco_cheias":€/kWh SEM IVA ou null,"gas":null ou, se a fatura incluir também gás (luz+gás), {"kwh":consumo de gás em kWh,"valor_sem_iva":gás sem IVA e taxas,"valor_total":gás com IVA e taxas,"escalao":1 a 4,"preco_fixo":termo fixo €/dia SEM IVA,"preco_energia":€/kWh SEM IVA,"cui":código CUI}}. Os preços unitários vêm das linhas de detalhe da fatura (potência e energia), sem IVA e sem taxas. Usa null quando não encontrares o dado. Fatura:\n';
 async function shrink(f){const u=URL.createObjectURL(f),im=new Image();await new Promise((ok,no)=>{im.onload=ok;im.onerror=()=>no(new Error('imagem inválida'));im.src=u});const k=Math.min(1,1800/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);return new Promise(ok=>c.toBlob(ok,'image/jpeg',.85))}
 async function readPdf(){const st=$('st'),f=$('pdf').files[0]||$('foto').files[0];if(!f){st.textContent='Escolhe primeiro o PDF ou a foto.';return}
@@ -378,6 +380,52 @@ const dl=await cap('downloads');if(!dl){st.textContent='Descarga indisponível a
 await dl.save({filename:pdfName(),data:_b});st.textContent=''}
 catch(e){st.textContent=e&&e.code=='declined'?'':'Não foi possível gerar o PDF ('+((e&&(e.message||e.code))||'erro')+').'}}
 
+// Preenchimento efémero: o CRM envia apenas campos numéricos/enums validados.
+const invoiceOutputs=['out','wDet','wProp','dl','bsv','bsd'];
+if(invoiceReview){
+  $('aiBill').style.display='block';
+  invoiceOutputs.forEach(id=>$(id).hidden=true);
+  $('tH').disabled=$('tC').disabled=true;
+}
+function setInvoiceDraft(r){
+  const msg=$('aiBillStatus');
+  if(!r||!['luz','gas','dual'].includes(r.service)){msg.textContent='O rascunho expirou ou não foi recebido. Volte ao chat e abra-o novamente.';return}
+  invoiceService=r.service;
+  const segments={luz:{residencial:'lr',negocios:'ln',condominios:'lc'},gas:{residencial:'gr',negocios:'gn'},dual:{residencial:'dr',negocios:'dn'}};
+  const setNum=(id,value,max,min=0)=>{$(id).value=typeof value==='number'&&Number.isFinite(value)&&value>=min&&value<=max?value:''};
+  $('seg').value=Object.hasOwn(segments[r.service],r.segment)?segments[r.service][r.segment]:'';
+  $('pot').value=P.indexOf(r.power)>=0?P.indexOf(r.power):'';
+  $('tar').value=['s','b','t'].includes(r.tariff)?r.tariff:'';
+  $('esc').value=Number.isInteger(r.gasTier)&&r.gasTier>=1&&r.gasTier<=4?r.gasTier-1:'';
+  $('ts').checked=r.socialTariff===true;
+  setNum('kwh',r.kwh,1000000);setNum('cur',r.net,1000000);setNum('days',r.days,366,1);
+  setNum('gkwh',r.gasKwh,1000000);setNum('gcur',r.gasNet,1000000);
+  setNum('tpo',r.peakKwh,1000000);setNum('tch',r.midKwh,1000000);setNum('tva',r.offPeakKwh,1000000);
+  setNum('vz',typeof r.offPeakKwh==='number'&&r.kwh>0?Math.round(100*r.offPeakKwh/r.kwh):null,100);
+  setNum('apot',r.service==='gas'?null:r.fixedRate,50);setNum('ae',r.service==='gas'?null:r.energyRate,50);
+  setNum('afv',r.outsideOffPeakRate,50);setNum('av',r.offPeakRate,50);setNum('ap',r.peakRate,50);setNum('ac',r.midRate,50);
+  setNum('agf',r.service==='gas'?r.fixedRate:r.gasFixedRate,50);setNum('age',r.service==='gas'?r.energyRate:r.gasEnergyRate,50);
+  $('cur2').value=$('gcur2').value='';
+  msg.textContent='Confirme os valores com a fatura e preencha os campos em branco. Os valores atuais são sem IVA e taxas. Não foi guardada nenhuma proposta.';
+  $('aiBillReview').style.display='inline-block';
+  run();
+}
+function confirmInvoiceDraft(){
+  if(!invoiceReview||!invoiceService)return;
+  const seg=$('seg').value,gas=seg.startsWith('g'),dual=seg.startsWith('d'),tar=$('tar').value;
+  const required=['seg','days','cur',...(!gas?['pot','tar']:[]),...(gas||dual?['esc']:[]),...(dual?['gkwh','gcur']:[]),...(!gas&&tar==='t'?['tpo','tch','tva']:['kwh']),...(!gas&&tar==='b'?['vz']:[])];
+  const missing=required.find(id=>{const el=$(id);return !el.value||(el.type==='number'&&(!Number.isFinite(el.valueAsNumber)||el.validity.rangeUnderflow||el.validity.rangeOverflow))});
+  if(missing){$('aiBillStatus').textContent='Preencha ou corrija o campo assinalado antes de calcular.';$(missing).focus();return}
+  invoiceReview=false;
+  invoiceOutputs.forEach(id=>$(id).hidden=false);
+  $('tH').disabled=$('tC').disabled=false;
+  $('aiBillReview').style.display='none';
+  $('aiBillStatus').textContent='Simulação calculada a partir dos valores revistos. Nenhuma proposta foi guardada.';
+  tab(false);run();pintarProposta(false);
+}
+window.addEventListener('message',function(ev){
+  if(invoiceReview&&ev.origin===location.origin&&ev.source===window.parent&&ev.source!==window&&ev.data?.type==='rz-invoice-draft')setInvoiceDraft(ev.data.data);
+});
 document.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',function(){run();pintarProposta(false)}));
 if(QID){openProp(QID).then(function(ok){if(ok){tab(false)}else{$('wPst').textContent='Nao encontrei a proposta '+QID+'.';$('wProp').classList.remove('hide')}}).catch(function(){})}
 run();

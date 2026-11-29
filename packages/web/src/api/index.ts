@@ -1,4 +1,7 @@
 import type { RouterClient } from "@orpc/server";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { MAX_UPLOAD_BODY } from "./shared/crm-assistant-files";
 import { createApp } from "./__core/app";
 import { auth } from "./auth";
 import { ping } from "./routes/ping";
@@ -95,4 +98,10 @@ syncCatalog()
   })
   .catch((e) => console.error("[simulador] falha ao alinhar o catalogo:", e));
 
-export default app;
+// Limitar o multipart antes de o codec RPC o ler para memória.
+export default new Hono()
+  .use("/api/rpc/crmAssistant/attachments", bodyLimit({
+    maxSize: MAX_UPLOAD_BODY,
+    onError: (c) => c.json({ code: "PAYLOAD_TOO_LARGE", status: 413, message: "O limite total é de 8 MB por mensagem." }, 413),
+  }))
+  .route("/", app);
