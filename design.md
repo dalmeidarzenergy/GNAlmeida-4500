@@ -57,5 +57,6 @@
 
 ## Painel geral de subárea
 - Uma subárea com comercializador abre o seu «Painel geral» quando o utilizador tem acesso a Painel e Vendas. O mesmo atalho aparece no menu lateral, também na gaveta móvel. O Painel geral do CRM continua no seletor principal, sem contexto de subárea.
-- O cabeçalho identifica a subárea e o comercializador. O mês selecionado controla três indicadores (vendas registadas, em fornecimento e percentagem em fornecimento), a distribuição por estado e o fim da janela de seis meses do gráfico. Os totais são por data da venda e os estados são os atuais.
+- O cabeçalho mostra mês, saudação, comercializador, filtros de serviço, chefe de equipa, funcionário e mês/ano, e a ação contextual «Nova venda». Quatro cartões: em fornecimento e variação mensal, meta mensal do comercializador, vendas registadas e em fornecimento no intervalo. O gráfico usa janelas de 3, 6, 12 meses ou todo o histórico até ao mês escolhido.
+- Ranking de vendedores e chefes de equipa (membros + chefe na data da venda) e grelha de vendas por estado; sempre limitados ao comercializador, permissões e filtros. A meta mensal é independente das metas globais e o progresso usa as vendas visíveis do mês da meta. Os totais são por data da venda e os estados são os atuais.
 - Reutilizar controlos, cartões e gráficos do CRM, com leitura em coluna no telemóvel. Sem RH, metas globais ou atalhos para Definições. Contextos inválidos têm um estado indisponível explícito, sem mostrar dados globais.

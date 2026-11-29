@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { and, count, desc, eq, gte, inArray, like, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
 import {
   CORE_MAP,
@@ -15,8 +15,9 @@ import {
   type Details,
   type FieldDef,
 } from "../shared/client-forms";
-import { fieldsFor, saleSupplierKey, supplierPanelArea, TYPE_KEY, typeIdOf, type Workspace } from "../shared/workspace-config";
+import { fieldsFor, saleSupplierKey, TYPE_KEY, typeIdOf, type Workspace } from "../shared/workspace-config";
 import { readWorkspace } from "./workspace-config";
+import { createSupplierPanel } from "./supplier-panel";
 import { requireView, requireEdit, requireRoles } from "../middleware/auth";
 import { db } from "../database";
 import { clients, employees, leadDocuments, leadReports, leads, saleStatusHistory, sales as salesTbl, salesTargets, suppliers as supTbl, teamMemberships, teams, user } from "../database/schema";
@@ -480,37 +481,7 @@ export const sales = {
         .where(sellerWhere)
         .orderBy(desc(salesTbl.date), desc(salesTbl.id));
     }),
-    supplierPanel: requireView("vendas")
-      .input(z.object({ areaId: z.string().regex(/^[a-z0-9-]{1,50}$/), month: z.string().regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/) }))
-      .handler(async ({ input, context }) => {
-        if (!context.permissions.painel?.view) throw new ORPCError("FORBIDDEN", { message: "Sem permissão para ver o painel." });
-        const { config } = await readWorkspace();
-        const area = supplierPanelArea(config, input.areaId);
-        if (!area) throw new ORPCError("NOT_FOUND", { message: "O painel desta subárea não está disponível." });
-        const sellerWhere = await orderSellerWhere(context);
-        const [year, month] = input.month.split("-").map(Number);
-        const months = Array.from({ length: 6 }, (_, i) => new Date(Date.UTC(year, month - 6 + i, 1)).toISOString().slice(0, 7));
-        const saleMonth = sql<string>`substr(${salesTbl.date}, 1, 7)`;
-        const rows = await db.select({ month: saleMonth, status: salesTbl.status, count: count() })
-          .from(salesTbl)
-          .where(and(
-            eq(salesTbl.supplier, area.supplier), sellerWhere,
-            gte(salesTbl.date, `${months[0]}-01`), lt(salesTbl.date, `${input.month}-32`),
-            sql`(json_type(${salesTbl.details}, '$.w2l') is not 'true' or json_type(${salesTbl.details}, '$.w2lAdvanced') is 'true')`,
-          ))
-          .groupBy(saleMonth, salesTbl.status);
-        const byMonth = new Map(months.map((m) => [m, 0]));
-        for (const row of rows) byMonth.set(row.month, (byMonth.get(row.month) ?? 0) + row.count);
-        const byStatus = rows.filter((row) => row.month === input.month)
-          .map(({ status, count }) => ({ status, count })).sort((a, b) => b.count - a.count || a.status.localeCompare(b.status, "pt-PT"));
-        return {
-          supplier: area.supplier,
-          total: byMonth.get(input.month) ?? 0,
-          supplied: byStatus.find(({ status }) => status === "Em Fornecimento")?.count ?? 0,
-          byStatus,
-          byMonth: months.map((month) => ({ month, count: byMonth.get(month) ?? 0 })),
-        };
-      }),
+    ...createSupplierPanel(orderSellerWhere),
     /** Nova venda: grava o formulário completo; o cliente é reutilizado (id ou NIF) ou criado. */
     create: requireEdit("vendas").input(saleFormInput).handler(async ({ input, context }) => {
       const ownerId = await resolveOwner(context, input.ownerId);
