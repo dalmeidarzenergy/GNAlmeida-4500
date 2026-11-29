@@ -54,3 +54,8 @@
 ## Áreas e tipos de venda
 - Em Definições, um atalho fixo para administradores abre um editor em quatro secções: Áreas e menus, Comercializadores, Tipos de venda e Formulários. Usar os cartões, controlos, tipos e cores atuais, com uma ação explícita para guardar o conjunto de alterações.
 - As subáreas usam a grelha do seletor; «Todas as vendas» é um atalho permanente para a vista geral. Nas vendas, o filtro e a coluna de tipo distinguem registos sem classificação; as colunas personalizadas ficam disponíveis na lista e no Excel.
+
+## Painel geral de subárea
+- Uma subárea com comercializador abre o seu «Painel geral» quando o utilizador tem acesso a Painel e Vendas. O mesmo atalho aparece no menu lateral, também na gaveta móvel. O Painel geral do CRM continua no seletor principal, sem contexto de subárea.
+- O cabeçalho identifica a subárea e o comercializador. O mês selecionado controla três indicadores (vendas registadas, em fornecimento e percentagem em fornecimento), a distribuição por estado e o fim da janela de seis meses do gráfico. Os totais são por data da venda e os estados são os atuais.
+- Reutilizar controlos, cartões e gráficos do CRM, com leitura em coluna no telemóvel. Sem RH, metas globais ou atalhos para Definições. Contextos inválidos têm um estado indisponível explícito, sem mostrar dados globais.

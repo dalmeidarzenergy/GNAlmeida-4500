@@ -62,6 +62,13 @@ export const workspaceSchema = z.object({
 export type Workspace = z.infer<typeof workspaceSchema>;
 export type WorkspaceArea = Workspace["areas"][number];
 export type FormRule = Workspace["forms"][number];
+
+export function supplierPanelArea(config: Workspace, id: string | null) {
+  const area = config.areas.find((a) => a.id === id);
+  if (!area?.parentId || !area.supplier || !config.menus["/vendas"]?.includes(area.id)) return undefined;
+  return { ...area, supplier: area.supplier };
+}
+
 export const DEFAULT_WORKSPACE: Workspace = {
   areas: DEFAULT_AREAS,
   menus: Object.fromEntries(MENU_CATALOG.map((m) => [m.path, [m.area]])),

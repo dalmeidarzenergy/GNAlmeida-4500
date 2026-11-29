@@ -7,6 +7,9 @@ export const useWorkspaceConfig = () => useWorkspace().data?.config ?? DEFAULT_W
 export function useSaveWorkspace() {
   const qc = useQueryClient();
   return useMutation(orpc.workspace.save.mutationOptions({
-    onSuccess: (data) => qc.setQueryData(orpc.workspace.get.queryOptions().queryKey, data),
+    onSuccess: (data) => {
+      qc.setQueryData(orpc.workspace.get.queryOptions().queryKey, data);
+      void qc.invalidateQueries({ queryKey: orpc.sales.orders.supplierPanel.key() });
+    },
   }));
 }

@@ -1,6 +1,6 @@
 import { SETTINGS_PATH } from "../api/shared/workspace-config";
 import { Suspense, lazy } from "react";
-import { Redirect, Route, Switch } from "wouter";
+import { Redirect, Route, Switch, useSearch } from "wouter";
 import { Provider } from "./components/provider";
 import { Protected } from "./components/protected";
 import SignInPage from "./pages/sign-in";
@@ -9,6 +9,12 @@ import { PANEL_PATH } from "./lib/work-areas";
 
 /** Páginas carregadas só quando abertas (code-splitting), para o bundle inicial ficar leve. */
 const Dashboard = lazy(() => import("./pages/index"));
+const SupplierPanel = lazy(() => import("./pages/supplier-panel"));
+
+function PanelPage() {
+  const areaId = new URLSearchParams(useSearch()).get("area");
+  return areaId === null ? <Dashboard /> : <SupplierPanel areaId={areaId} />;
+}
 const EmployeesPage = lazy(() => import("./pages/employees"));
 const DepartmentsPage = lazy(() => import("./pages/departments"));
 const TeamsPage = lazy(() => import("./pages/teams"));
@@ -104,7 +110,7 @@ const routes: [string, React.ComponentType][] = [
   ["/assinaturas", AssinaturasPage],
   ["/propostas", PropostasPage],
   ["/completar-iban", CompletarIbanPage],
-  [PANEL_PATH, Dashboard],
+  [PANEL_PATH, PanelPage],
   ["/", WorkAreaSelector],
 ];
 

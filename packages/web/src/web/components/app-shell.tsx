@@ -1,6 +1,6 @@
 import { useState, useEffect, type ReactNode } from "react";
 import { Link, useLocation, useSearch } from "wouter";
-import { LogOut, Menu, X, Sun, Moon, Mail, Pin, PinOff, ChevronRight, LayoutGrid, SlidersHorizontal } from "lucide-react";
+import { LogOut, Menu, X, Sun, Moon, Mail, Pin, PinOff, ChevronRight, LayoutDashboard, LayoutGrid, SlidersHorizontal } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { authClient } from "../lib/auth";
 import { useMe } from "../queries/me";
@@ -8,7 +8,7 @@ import { ROLE_LABEL } from "../lib/labels";
 import { Avatar, Credit } from "./ui/kit";
 import { NotificationsBell } from "./notifications-bell";
 
-import { areaLink, canView, workspaceGroups, workspaceNavigation } from "../lib/work-areas";
+import { areaLink, canView, isPanelPath, supplierPanelLink, workspaceGroups, workspaceNavigation } from "../lib/work-areas";
 import { SETTINGS_PATH } from "../../api/shared/workspace-config";
 import { useWorkspaceConfig } from "../queries/workspace";
 import type { Permissions, Role } from "../../api/permissions";
@@ -96,6 +96,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const search = useSearch();
   const config = useWorkspaceConfig();
   const { area, item: activeItem } = workspaceNavigation(loc, search, config);
+  const panelLink = area && supplierPanelLink(config, area, permissions);
+  const panelActive = isPanelPath(loc);
   const groups = area ? workspaceGroups(config, area, permissions) : [];
   const activeGroup = groups.find((g) => g.items.some((i) => i.to === activeItem?.to))?.group ?? null;
 
@@ -163,6 +165,19 @@ export function AppShell({ children }: { children: ReactNode }) {
           {wide && "Mudar de área"}
         </Link>
         {area && wide && <div className="label-mono px-3 pt-5 pb-1 !text-ink-2">{area.label}</div>}
+        {panelLink && (
+          <Link
+            to={panelLink}
+            onClick={() => setOpen(false)}
+            aria-label="Painel geral"
+            aria-current={panelActive ? "page" : undefined}
+            title={wide ? undefined : "Painel geral"}
+            className={`mt-2 flex min-h-9 items-center gap-3 rounded-[9px] text-[13px] transition focus-visible:outline-2 focus-visible:outline-volt ${wide ? "px-3" : "justify-center"} ${panelActive ? "bg-volt/10 font-medium text-volt" : "text-ink-2 hover:bg-surface hover:text-ink"}`}
+          >
+            <LayoutDashboard size={16} aria-hidden="true" />
+            {wide && "Painel geral"}
+          </Link>
+        )}
         {role === "admin" && area?.id === "definicoes" && <Link className="btn mt-2 w-full justify-start !text-left" to={SETTINGS_PATH} title="Áreas e tipos de venda" onClick={() => setOpen(false)}><SlidersHorizontal size={16} className="shrink-0" />{wide && "Áreas e tipos de venda"}</Link>}
         {area && (area.parentId || config.areas.some((a) => a.parentId === area.id)) && <Link to={areaLink("/", area.parentId ?? area.id)} className="btn mt-2 w-full justify-start" title="Subáreas" onClick={() => setOpen(false)}><LayoutGrid size={16} />{wide && "Subáreas"}</Link>}
         {groups.map((g) => {

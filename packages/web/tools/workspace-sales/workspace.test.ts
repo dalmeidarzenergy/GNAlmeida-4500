@@ -1,9 +1,28 @@
 import { describe, expect, test } from "bun:test";
+import { effectivePermissions } from "../../src/api/permissions";
 import { DEFAULT_WORKSPACE, fieldsFor, TYPE_KEY, workspaceSchema } from "../../src/api/shared/workspace-config";
 import { autoMap, prepareRow, salesExcelRows } from "../../src/web/lib/sale-import";
+import { areaFirstLink, supplierPanelLink, workspaceNavigation } from "../../src/web/lib/work-areas";
 
 const fresh = () => structuredClone(DEFAULT_WORKSPACE);
 const key = "custom_test-reference";
+
+test("o painel contextual exige comercializador, Vendas e Painel, sem alterar o painel global", () => {
+  const cfg = fresh();
+  const linked = { id: "iber", label: "Equipa Iberdrola", parentId: "energia", supplier: "IBERDROLA" };
+  const unlinked = { id: "outra", label: "Outra subárea", parentId: "energia", supplier: null };
+  cfg.areas.push(linked, unlinked);
+  cfg.menus["/vendas"].push(linked.id, unlinked.id);
+  const all = effectivePermissions("diretor", null);
+  expect(areaFirstLink(cfg, linked, all)).toBe("/painel?area=iber");
+  expect(areaFirstLink(cfg, unlinked, all)).toBe("/vendas?area=outra");
+  expect(areaFirstLink(cfg, linked, { ...all, painel: { view: false, edit: false } })).toBe("/vendas?area=iber");
+  expect(supplierPanelLink(cfg, linked, { ...all, vendas: { view: false, edit: false } })).toBeUndefined();
+  expect(workspaceNavigation("/painel", "area=iber", cfg).area).toEqual(linked);
+  for (const search of ["", "area=", "area=outra", "area=desconhecida"]) {
+    expect(workspaceNavigation("/painel", search, cfg).area).toBeUndefined();
+  }
+});
 
 describe("Configuração das vendas", () => {
   test("aceita a configuração inicial e exige Vendas numa subárea de comercializador", () => {

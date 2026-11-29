@@ -3,7 +3,7 @@ import {
   Banknote, BarChart3, Briefcase, Building2, Calculator, Calendar, CalendarDays, CarFront, ClipboardList, Contact, CreditCard, FileCheck, FileSpreadsheet, FileText, Gauge, HandCoins, Headset, Landmark, LayoutGrid, Map, MapPin, Megaphone, PenLine, PieChart, Plug, Radio, Route, Ruler, Scale, Settings, ShieldAlert, ShieldCheck, ShoppingCart, SlidersHorizontal, Sparkles, Table, Target, Timer, TrendingUp, UserSearch, Users, UsersRound, Wallet, Zap,
 } from "lucide-react";
 import type { ModuleKey, Permissions } from "../../api/permissions";
-import { SETTINGS_PATH, type Workspace, type WorkspaceArea } from "../../api/shared/workspace-config";
+import { SETTINGS_PATH, supplierPanelArea, type Workspace, type WorkspaceArea } from "../../api/shared/workspace-config";
 
 export const AREAS = [
   { id: "energia", label: "Energia", icon: Zap, description: "Vendas, clientes, simuladores e análise comercial.", first: "/vendas" },
@@ -157,17 +157,21 @@ export function navigationForPath(path: string) {
 }
 
 export function canAccess(path: string, permissions?: Permissions) {
-  if (path === PANEL_PATH || path === `${PANEL_PATH}/`) return canView("painel", permissions);
+  if (isPanelPath(path)) return canView("painel", permissions);
   const active = navigationForPath(path);
   return !active || canView(active.item.key, permissions);
 }
 
+export const isPanelPath = (path: string) => path === PANEL_PATH || path === `${PANEL_PATH}/`;
+export const canViewSupplierPanel = (permissions?: Permissions) => canView("painel", permissions) && canView("vendas", permissions);
+
 /** Query context is only accepted for menus actually assigned to the area. It never grants access. */
 export function workspaceNavigation(path: string, search: string, config: Workspace) {
   if (path === SETTINGS_PATH) return { area: config.areas.find((a) => a.id === "definicoes"), item: undefined };
+  const requested = new URLSearchParams(search).get("area");
+  if (isPanelPath(path)) return { area: supplierPanelArea(config, requested), item: undefined };
   const nav = navigationForPath(path);
   const ids = nav ? config.menus[nav.item.to] ?? [] : [];
-  const requested = new URLSearchParams(search).get("area");
   const explicit = config.areas.find((a) => a.id === requested && ids.includes(a.id));
   const implicit = ids.map((id) => config.areas.find((a) => a.id === id)).find((a) => a && !a.supplier);
   return { area: explicit ?? implicit ?? (nav?.item.to === "/vendas" ? config.areas.find((a) => a.id === "energia") : undefined), item: nav?.item };
@@ -184,7 +188,13 @@ export function workspaceGroups(config: Workspace, area: WorkspaceArea, permissi
 
 export const areaLink = (path: string, id: string) => `${path}${path.includes("?") ? "&" : "?"}area=${encodeURIComponent(id)}`;
 export const areaStyle = (id: string) => AREAS.find((a) => a.id === id);
+export function supplierPanelLink(config: Workspace, area: WorkspaceArea, permissions?: Permissions) {
+  if (canViewSupplierPanel(permissions) && supplierPanelArea(config, area.id)) return areaLink(PANEL_PATH, area.id);
+}
+
 export function areaFirstLink(config: Workspace, area: WorkspaceArea, permissions?: Permissions) {
+  const panel = supplierPanelLink(config, area, permissions);
+  if (panel) return panel;
   const items = workspaceGroups(config, area, permissions).flatMap((g) => g.items);
   const style = areaStyle(area.id);
   const preferred = area.supplier ? "/vendas" : style && "first" in style ? style.first : undefined;

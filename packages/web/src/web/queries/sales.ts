@@ -12,6 +12,7 @@ function useInv() {
 
 export const useClients = () => useQuery(orpc.sales.clients.list.queryOptions());
 export const useOrders = () => useQuery(orpc.sales.orders.list.queryOptions());
+export const useSupplierPanel = (areaId: string, month: string) => useQuery(orpc.sales.orders.supplierPanel.queryOptions({ input: { areaId, month } }));
 export const useTargets = (month: string) => useQuery(orpc.sales.targets.list.queryOptions({ input: { month } }));
 
 export function useSaveClient() {
