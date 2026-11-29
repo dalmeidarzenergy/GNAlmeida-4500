@@ -1,9 +1,8 @@
-import type { SalesSector } from "../../api/shared/workspace-config";
 import { useQuery } from "@tanstack/react-query";
 import { orpc } from "../lib/api";
 
-export const useDashboard = (month: string, sellerId: number | null = null, services?: string[], teamId: number | null = null, months = 6, sector: SalesSector = "energia") =>
-  useQuery(orpc.reports.dashboard.queryOptions({ input: { month: month || undefined, months, sellerId, teamId, services, sector }, placeholderData: (prev) => prev?.sector === sector ? prev : undefined }));
+export const useDashboard = (month: string, sellerId: number | null = null, services?: string[], teamId: number | null = null, months = 6) =>
+  useQuery(orpc.reports.dashboard.queryOptions({ input: { month: month || undefined, months, sellerId, teamId, services }, placeholderData: (prev) => prev }));
 export const useSalesReport = (
   months: number,
   month: string,

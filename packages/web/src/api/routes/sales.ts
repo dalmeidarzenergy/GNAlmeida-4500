@@ -10,15 +10,11 @@ import {
   SUPPLIER,
   clientTypeFromNif,
   getSaleForm,
-  telecomServiceKey,
   validateDetails,
   withCustomSuppliers,
   type Details,
   type FieldDef,
 } from "../shared/client-forms";
-import { canUseSaleService, companyKind, fieldsFor, saleServiceInput, saleSupplierKey, TYPE_KEY, typeIdOf, type Workspace } from "../shared/workspace-config";
-import { readWorkspace } from "./workspace-config";
-import { createSupplierPanel } from "./supplier-panel";
 import { requireView, requireEdit, requireRoles } from "../middleware/auth";
 import { db } from "../database";
 import { clients, employees, leadDocuments, leadReports, leads, saleStatusHistory, sales as salesTbl, salesTargets, suppliers as supTbl, teamMemberships, teams, user } from "../database/schema";
@@ -133,13 +129,10 @@ function leadFileExt(mime: string, name: string) {
   return map[mime] ?? "bin";
 }
 
-/** Venda: serviço + formulário completo (inclui nome/NIF/contacto do cliente). */
+/** Venda IBERDROLA: serviço + formulário completo (inclui nome/NIF/contacto do cliente). */
 const saleFormInput = z.object({
-  service: saleServiceInput,
+  service: z.enum(SERVICE_LABELS as [string, ...string[]], { message: "Indique o serviço a aderir (LUZ, GÁS, DUAL ou SOLAR)." }),
   details: detailsSchema,
-  supplier: z.string().trim().min(1).max(100).optional(),
-  typeId: z.string().max(50).nullable().optional(),
-  areaId: z.string().max(50).optional(),
   /** Gestor do cliente / vendedor da venda (ignorado para vendedores: são sempre eles). */
   ownerId: z.number().nullable().optional(),
   /** Cliente já registado (opcional). Sem ele, procura-se pelo NIF ou cria-se um novo. */
@@ -150,9 +143,6 @@ const saleFormInput = z.object({
 const importRow = z.object({
   row: z.number(),
   service: saleFormInput.shape.service,
-  supplier: saleFormInput.shape.supplier,
-  typeId: saleFormInput.shape.typeId,
-  saleNumber: z.string().trim().min(1).max(100).optional(),
   details: detailsSchema,
   sellerId: z.number(),
   statusDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
@@ -170,12 +160,12 @@ const contractKey = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, "
  * Venda já registada com o mesmo CPE (luz) ou CUI (gás), a mais recente.
  * Se as duas tiverem número de contrato e forem diferentes, não é a mesma venda (cria-se uma nova).
  */
-async function findByMeter(details: Details, supplier: string) {
+async function findByMeter(details: Details) {
   const conds = [];
   if (typeof details.cpe === "string" && details.cpe) conds.push(sql`json_extract(${salesTbl.details}, '$.cpe') = ${details.cpe}`);
   if (typeof details.cui === "string" && details.cui) conds.push(sql`json_extract(${salesTbl.details}, '$.cui') = ${details.cui}`);
   if (!conds.length) return undefined;
-  const rows = await db.select().from(salesTbl).where(and(eq(salesTbl.supplier, supplier), or(...conds))).orderBy(desc(salesTbl.date), desc(salesTbl.id));
+  const rows = await db.select().from(salesTbl).where(sql.join(conds, sql` or `)).orderBy(desc(salesTbl.date), desc(salesTbl.id));
   const contract = contractKey(details.contractNumber);
   return rows.find((r) => {
     const other = contractKey(r.details?.contractNumber);
@@ -213,13 +203,6 @@ async function scopeSellerIds(ctx: Ctx) {
     return [...out];
   }
   return null;
-}
-
-/** Âmbito partilhado pela listagem de vendas e pelo painel de subárea. */
-async function orderSellerWhere(ctx: Ctx) {
-  const sellerId = scopeSeller(ctx);
-  const teamScope = await scopeSellerIds(ctx);
-  return sellerId ? eq(salesTbl.sellerId, sellerId) : teamScope ? inArray(salesTbl.sellerId, teamScope.length ? teamScope : [-1]) : undefined;
 }
 
 /**
@@ -279,76 +262,11 @@ async function saleFormWithCustom(service: string) {
   return base.map((f) => withCustomSuppliers(f, custom));
 }
 
-function resolveSaleSupplier(config: Workspace, requested?: string, areaId?: string, current?: string) {
-  const area = config.areas.find((a) => a.id === areaId);
-  if (areaId && (!area || !config.menus["/vendas"]?.includes(areaId))) throw new ORPCError("BAD_REQUEST", { message: "A área de vendas já não está disponível." });
-  const name = requested ?? area?.supplier ?? current ?? SUPPLIER;
-  const supplier = config.suppliers.find((s) => saleSupplierKey(s) === saleSupplierKey(name)) ?? (name === current ? current : undefined);
-  if (!supplier || (area?.supplier && area.supplier !== supplier)) throw new ORPCError("BAD_REQUEST", { message: "Empresa inválida para esta vista." });
-  return supplier;
-}
-
-function assertCompanyService(config: Workspace, supplier: string, service: string, existing?: { supplier: string; service: string | null; details: Details | null }, details?: Details) {
-  const same = existing?.supplier === supplier && existing.service === service;
-  if (!same && !canUseSaleService(config, supplier, service)) {
-    throw new ORPCError("BAD_REQUEST", { message: "Este serviço não está disponível para esta empresa." });
-  }
-  if (companyKind(config, supplier) === "operador" && details?.w2l === true && (!same || existing?.details?.w2l !== true || telecomServiceKey.test(service))) {
-    throw new ORPCError("BAD_REQUEST", { message: "W2L não está disponível para operadores." });
-  }
-}
-
-function configuredSaleForm(config: Workspace, service: string, type: string | null | undefined, input: Details, existing: Details | null | undefined, base: FieldDef[] | null, importing = false) {
-  const previousType = typeIdOf(existing);
-  const typeId = type === undefined ? previousType : type;
-  const def = config.types.find((t) => t.id === typeId);
-  // Reimportar um ficheiro histórico de um tipo arquivado é permitido para vendas que já o tenham.
-  if (typeId && (!def || def.archived) && typeId !== previousType) throw new ORPCError("BAD_REQUEST", { message: "Tipo de venda indisponível." });
-  const form = fieldsFor(config, service, typeId, base ?? []);
-  const custom = new Set(config.fields.map((field) => field.key));
-  const raw = { ...input };
-  // Nunca aceitar chaves personalizadas arbitrárias ou alterações a campos ocultos.
-  for (const k of Object.keys(raw)) {
-    if (k === TYPE_KEY || k.startsWith("custom_")) delete raw[k];
-  }
-  for (const f of form) {
-    if (!custom.has(f.key) || !(f.key in input)) continue;
-    const value = input[f.key];
-    if (value !== null && value !== "" && (f.kind === "yesno" ? typeof value !== "boolean" : typeof value !== "string" || value.length > 5000 || (f.kind === "date" && !validDay(value)))) {
-      throw new ORPCError("BAD_REQUEST", { message: `Valor inválido no campo «${f.label}».` });
-    }
-    raw[f.key] = value;
-  }
-  const result = splitSaleForm(service, raw, form);
-  const active = new Set(form.map((f) => f.key));
-  // Conservar extensões existentes e valores de campos ocultos/arquivados, não os readmitir da entrada.
-  const hiddenBase = new Set((base ?? []).filter((f) => !active.has(f.key)).map((f) => f.key));
-  const baseKeys = new Set(Object.values(SERVICE_LABELS).flatMap((s) => (getSaleForm(s) ?? []).map((f) => f.key)));
-  for (const [k, v] of Object.entries(existing ?? {})) {
-    if (k === TYPE_KEY || k in result.details || k in CORE_MAP) continue;
-    if (k.startsWith("custom_") || hiddenBase.has(k) || (!baseKeys.has(k) && !["amigo", "w2l", "w2lCallDate", "w2lAdvanced", "koReason"].includes(k))) result.details[k] = v;
-  }
-  if (importing) {
-    for (const k of ["amigo", "w2l", "w2lCallDate", "w2lAdvanced", "koReason"]) if (k in (existing ?? {}) && !(k in result.details)) result.details[k] = existing![k];
-  }
-  if (typeId) result.details[TYPE_KEY] = typeId;
-  return result;
-}
-
-function validDay(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const d = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(d.valueOf()) && d.toISOString().slice(0, 10) === value;
-}
-
 /** Valida o formulário da venda e separa os dados do cliente (nome, NIF, contacto) dos dados da venda. */
 function splitSaleForm(service: string, details: Details, customForm?: FieldDef[] | null) {
   const form = customForm ?? getSaleForm(service);
   if (!form) throw new ORPCError("BAD_REQUEST", { message: "Serviço inválido." });
   const values: Details = { ...details };
-  if (telecomServiceKey.test(service)) {
-    for (const key of ["amigo", "w2l", "w2lAdvanced", "w2lCallDate", "koReason"]) delete values[key];
-  }
   // Leads W2L só precisam de nome, NIF e contacto — o resto é opcional.
   if (values.w2l !== true) {
     const err = validateDetails(form, values);
@@ -468,7 +386,8 @@ export const sales = {
   },
   orders: {
     list: requireView("vendas").handler(async ({ context }) => {
-      const sellerWhere = await orderSellerWhere(context);
+      const sellerId = scopeSeller(context);
+      const teamScope = await scopeSellerIds(context);
       return db
         .select({
           id: salesTbl.id,
@@ -492,26 +411,19 @@ export const sales = {
         .from(salesTbl)
         .innerJoin(clients, eq(clients.id, salesTbl.clientId))
         .leftJoin(employees, eq(employees.id, salesTbl.sellerId))
-        .where(sellerWhere)
+        .where(sellerId ? eq(salesTbl.sellerId, sellerId) : teamScope ? inArray(salesTbl.sellerId, teamScope.length ? teamScope : [-1]) : undefined)
         .orderBy(desc(salesTbl.date), desc(salesTbl.id));
     }),
-    ...createSupplierPanel(orderSellerWhere),
-    /** Nova venda: grava o formulário completo; o cliente é reutilizado (id ou NIF) ou criado. */
+    /** Nova venda IBERDROLA: grava o formulário completo; o cliente é reutilizado (id ou NIF) ou criado. */
     create: requireEdit("vendas").input(saleFormInput).handler(async ({ input, context }) => {
       const ownerId = await resolveOwner(context, input.ownerId);
-      const { config } = await readWorkspace();
-      const supplier = resolveSaleSupplier(config, input.supplier, input.areaId);
-      assertCompanyService(config, supplier, input.service, undefined, input.details);
-      // Uma entrada W2L ainda não avançada é uma lead, não uma nova venda comercial.
-      const pendingW2l = !input.areaId && input.details.w2l === true && input.details.w2lAdvanced !== true;
-      if (!input.typeId && !pendingW2l) throw new ORPCError("BAD_REQUEST", { message: "Indique o tipo de venda." });
-      const { core, details, status, date } = configuredSaleForm(config, input.service, input.typeId, input.details, null, await saleFormWithCustom(input.service));
+      const { core, details, status, date } = splitSaleForm(input.service, input.details, await saleFormWithCustom(input.service));
       const sellerId = ownerId ?? null;
       const clientId = await upsertSaleClient(context, core, sellerId, input.clientId);
       const number = await nextNumber(date);
       const [row] = await db
         .insert(salesTbl)
-        .values({ clientId, sellerId, date, status, supplier, service: input.service, details, total: 0, number })
+        .values({ clientId, sellerId, date, status, supplier: SUPPLIER, service: input.service, details, total: 0, number })
         .returning();
       await logStatus(row.id, "luz", status, null, context.user.id);
       if (input.service === "DUAL") await logStatus(row.id, "gas", gasStatus(details), null, context.user.id);
@@ -520,25 +432,18 @@ export const sales = {
     }),
     update: requireEdit("vendas").input(saleFormInput.extend({ id: z.number() })).handler(async ({ input, context }) => {
       const own = scopeSeller(context);
-      const team = await scopeSellerIds(context);
-      const where = and(eq(salesTbl.id, input.id), own ? eq(salesTbl.sellerId, own) : team ? inArray(salesTbl.sellerId, team.length ? team : [-1]) : undefined);
+      const where = own ? and(eq(salesTbl.id, input.id), eq(salesTbl.sellerId, own)) : eq(salesTbl.id, input.id);
       const [existing] = await db.select().from(salesTbl).where(where);
       if (!existing) throw new ORPCError("NOT_FOUND", { message: "Venda não encontrada" });
-      const ownerId = own ?? (input.ownerId === undefined ? existing.sellerId : await resolveOwner(context, input.ownerId));
-      if (team && ownerId !== existing.sellerId && (ownerId == null || !team.includes(ownerId))) throw new ORPCError("FORBIDDEN", { message: "O vendedor não pertence à sua equipa." });
-      const { config } = await readWorkspace();
-      const supplier = resolveSaleSupplier(config, input.supplier, input.areaId, existing.supplier);
-      assertCompanyService(config, supplier, input.service, existing, input.details);
-      const raw = { ...input.details, saleStatus: input.details.saleStatus ?? existing.status };
-      const { core, details, status, date: formDate } = configuredSaleForm(config, input.service, input.typeId, raw, existing.details, await saleFormWithCustom(input.service));
-      const date = details.signatureDate && details.signatureDate !== existing.details?.signatureDate ? formDate : existing.date;
+      const ownerId = own ?? (await resolveOwner(context, input.ownerId));
+      const { core, details, status, date } = splitSaleForm(input.service, input.details, await saleFormWithCustom(input.service));
       // Os dados principais do cliente editados na venda atualizam a ficha do cliente.
       const [c] = await db.select().from(clients).where(eq(clients.id, existing.clientId));
       if (c) {
         if (c.nif !== core.nif) await assertNifFree(core.nif, c.id);
         await db.update(clients).set({ ...core, type: clientTypeFromNif(core.nif) }).where(eq(clients.id, c.id));
       }
-      await db.update(salesTbl).set({ supplier, service: input.service, details, status, date, sellerId: ownerId }).where(eq(salesTbl.id, input.id));
+      await db.update(salesTbl).set({ service: input.service, details, status, date, sellerId: ownerId }).where(eq(salesTbl.id, input.id));
       await logStatus(input.id, "luz", status, existing.status, context.user.id);
       if (input.service === "DUAL") await logStatus(input.id, "gas", gasStatus(details), gasStatus(existing.details), context.user.id);
       await notifySaleImmediate(input.id);
@@ -628,9 +533,7 @@ export const sales = {
      * Se já existir uma venda com o mesmo CPE ou CUI (e sem número de contrato diferente), essa venda é atualizada com os dados do Excel; senão cria-se uma venda nova.
      * O cliente é o que já existe com o mesmo NIF (sem alterar os dados) ou é criado.
      */
-    importMany: requireRoles("admin").input(z.object({ rows: z.array(importRow).min(1).max(200), areaId: saleFormInput.shape.areaId })).handler(async ({ input, context }) => {
-      if (!context.permissions.vendas?.edit) throw new ORPCError("FORBIDDEN", { message: "Sem permissão para editar vendas." });
-      const { config } = await readWorkspace();
+    importMany: requireEdit("vendas").input(z.object({ rows: z.array(importRow).min(1).max(200) })).handler(async ({ input, context }) => {
       const activeSellers = await db.select({ id: employees.id, name: employees.name }).from(employees).where(eq(employees.status, "ativo"));
       const counters = new Map<string, number>();
       const today = todayLisbon();
@@ -640,22 +543,17 @@ export const sales = {
           const seller = activeSellers.find((s) => s.id === r.sellerId);
           if (!seller) throw new ORPCError("BAD_REQUEST", { message: "Vendedor não encontrado ou não está ativo." });
           if (r.statusDate && r.statusDate > today) throw new ORPCError("BAD_REQUEST", { message: "A data do estado não pode ser no futuro." });
-          const supplier = resolveSaleSupplier(config, r.supplier, input.areaId);
-          const existing = r.saleNumber
-            ? (await db.select().from(salesTbl).where(and(eq(salesTbl.number, r.saleNumber), eq(salesTbl.supplier, supplier))))[0]
-            : companyKind(config, supplier) === "operador" || telecomServiceKey.test(r.service) ? undefined : await findByMeter(r.details, supplier);
-          if (r.saleNumber && !existing) throw new ORPCError("BAD_REQUEST", { message: "N.º de venda não encontrado neste comercializador. Deixe o número vazio para importar uma nova venda." });
+          const existing = await findByMeter(r.details);
           const service = existing && r.serviceAuto && existing.service ? existing.service : r.service;
-          assertCompanyService(config, supplier, service, existing, r.details);
           // Numa venda existente, os valores do Excel substituem os atuais; o que não veio no Excel mantém-se.
           let raw: Details = r.details;
           if (existing) {
             const defaulted = new Set(r.defaulted ?? []);
-            raw = { ...existing.details, saleStatus: existing.status };
+            raw = { ...existing.details };
             for (const [k, v] of Object.entries(r.details)) if (!(defaulted.has(k) && raw[k] != null && raw[k] !== "")) raw[k] = v;
           }
-          const { core, details, status, date: formDate } = configuredSaleForm(config, service, r.typeId, raw, existing?.details, await saleFormWithCustom(service), true);
-          const date = existing && (!r.details.signatureDate || details.signatureDate === existing.details?.signatureDate) ? existing.date : formDate;
+          const { core, details, status, date: formDate } = splitSaleForm(service, raw, await saleFormWithCustom(service));
+          const date = existing && !details.signatureDate ? existing.date : formDate;
           const [found] = await db.select({ id: clients.id }).from(clients).where(eq(clients.nif, core.nif));
           const clientId = found?.id ?? (await db.insert(clients).values({ ...core, type: clientTypeFromNif(core.nif), ownerId: r.sellerId }).returning())[0].id;
 
@@ -679,7 +577,7 @@ export const sales = {
           const number = `VD-${year}-${String(n).padStart(4, "0")}`;
           const [row] = await db
             .insert(salesTbl)
-            .values({ clientId, sellerId: r.sellerId, date, status, supplier, service, details, total: 0, number })
+            .values({ clientId, sellerId: r.sellerId, date, status, supplier: SUPPLIER, service, details, total: 0, number })
             .returning();
           // Sem data do estado no Excel, usa-se a data da venda e a entrada fica marcada como estimada.
           const changedOn = r.statusDate ?? date;

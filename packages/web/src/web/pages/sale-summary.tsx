@@ -1,5 +1,3 @@
-import { typeIdOf } from "../../api/shared/workspace-config";
-import { useWorkspaceConfig } from "../queries/workspace";
 import { useMemo } from "react";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { useLocation, useParams } from "wouter";
@@ -25,9 +23,7 @@ function fmtValue(key: string, v: string | boolean | null): string {
 
 /** Resumo (só leitura) de todos os campos da venda, pela ordem do formulário. */
 function ReadOnlySummary({ o }: { o: Order }) {
-  const config = useWorkspaceConfig();
-  const type = config.types.find((t) => t.id === typeIdOf(o.details));
-  const form = [...(getSaleForm(o.service) ?? []), ...config.fields];
+  const form = getSaleForm(o.service) ?? [];
   const d = (o.details ?? {}) as Details;
   const rows = form
     .map((f) => ({ key: f.key, label: f.label, value: fmtValue(f.key, d[f.key] ?? null) }))
@@ -39,7 +35,7 @@ function ReadOnlySummary({ o }: { o: Order }) {
       <div className="card p-5">
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <Pill color={statusColor}>{o.status}</Pill>
-          <span className="rounded-full border border-line px-2.5 py-[3px] text-[11.5px] font-medium text-ink-2">{[o.supplier, type?.label, o.service].filter(Boolean).join(" · ") || "—"}</span>
+          <span className="rounded-full border border-line px-2.5 py-[3px] text-[11.5px] font-medium text-ink-2">{[o.supplier, o.service].filter(Boolean).join(" · ") || "—"}</span>
           <span className="label-mono text-[11px] text-ink-3">{fmtDate(o.date)}</span>
         </div>
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -118,8 +114,6 @@ export default function SaleSummaryPage() {
             initial={{
               id: sale.id,
               service: sale.service,
-              supplier: sale.supplier,
-              status: sale.status,
               details: sale.details ?? null,
               clientName: sale.clientName,
               clientNif: sale.clientNif ?? null,

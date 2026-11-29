@@ -1,6 +1,8 @@
 import { useState, useEffect, type ReactNode } from "react";
-import { Link, useLocation, useSearch } from "wouter";
-import { LogOut, Menu, X, Sun, Moon, Mail, Pin, PinOff, ChevronRight, LayoutDashboard, LayoutGrid, SlidersHorizontal } from "lucide-react";
+import { Link, useLocation } from "wouter";
+import {
+  ClipboardList, LayoutDashboard, PenLine, Users, UsersRound, Building2, CalendarDays, UserSearch, Contact, ShoppingCart, Target, Megaphone, BarChart3, TrendingUp, ShieldCheck, LogOut, Menu, X, Calendar, MapPin, Route, Calculator, Sun, Moon, Scale, Gauge, Table, Wallet, FileSpreadsheet, Sparkles, CreditCard, Timer, ShieldAlert, Mail, Plug, Pin, PinOff, FileText, HandCoins, SlidersHorizontal, ChevronRight, Briefcase, Map, Headset, Banknote, PieChart, Settings, Ruler, FileCheck, Landmark, CarFront, Zap,
+} from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { authClient } from "../lib/auth";
 import { useMe } from "../queries/me";
@@ -8,11 +10,119 @@ import { ROLE_LABEL } from "../lib/labels";
 import { Avatar, Credit } from "./ui/kit";
 import { NotificationsBell } from "./notifications-bell";
 
-import { areaLink, canView, isPanelPath, supplierPanelLink, workspaceGroups, workspaceNavigation } from "../lib/work-areas";
-import { SETTINGS_PATH } from "../../api/shared/workspace-config";
-import { useWorkspaceConfig } from "../queries/workspace";
-import type { Permissions, Role } from "../../api/permissions";
+import type { Permissions, ModuleKey, Role } from "../../api/middleware/auth";
 export type { Role, Permissions };
+type NavItem = { to: string; key: ModuleKey; label: string; icon: typeof Users };
+type NavGroup = { group: string; icon: typeof Users; items: NavItem[] };
+
+/** Titulo de cada grupo do menu, com o icone que o representa e que aparece
+ * sozinho no rail recolhido. "Geral" nao tem titulo clicavel: e um item solto. */
+const NAV: NavGroup[] = [
+  { group: "Geral", icon: LayoutDashboard, items: [{ to: "/", key: "painel", label: "Painel", icon: LayoutDashboard }] },
+  {
+    group: "Recursos Humanos",
+    icon: Briefcase,
+    items: [
+      { to: "/funcionarios", key: "funcionarios", label: "Funcionários", icon: Users },
+      { to: "/departamentos", key: "departamentos", label: "Departamentos e cargos", icon: Building2 },
+      { to: "/equipas", key: "equipas", label: "Equipas", icon: UsersRound },
+      { to: "/ausencias", key: "ausencias", label: "Férias e ausências", icon: CalendarDays },
+      { to: "/recrutamento", key: "recrutamento", label: "Recrutamento", icon: UserSearch },
+      { to: "/tabelas-comissionais", key: "tabelas-comissionais", label: "Tabelas Comissionais", icon: Table },
+    ],
+  },
+  {
+    group: "Vendas",
+    icon: ShoppingCart,
+    items: [
+      { to: "/clientes", key: "clientes", label: "Clientes", icon: Contact },
+      { to: "/clientes-a-tratar", key: "clientes-a-tratar", label: "Clientes a ser tratados", icon: UserSearch },
+      { to: "/reports-venda", key: "clientes-a-tratar", label: "Reports à venda", icon: ClipboardList },
+      { to: "/vendas", key: "vendas", label: "Vendas", icon: ShoppingCart },
+      { to: "/vendas-criticas", key: "vendas-criticas", label: "Vendas Críticas", icon: Timer },
+      { to: "/estado-vtv", key: "estado-vtv", label: "Estado VTV", icon: ShieldAlert },
+      { to: "/w2l", key: "w2l", label: "W2L", icon: ClipboardList },
+      { to: "/metas", key: "metas", label: "Metas", icon: Target },
+    ],
+  },
+  {
+    group: "Gestão Territorial",
+    icon: Map,
+    items: [
+      { to: "/terreno-d2d", key: "terreno-d2d", label: "Terreno D2D", icon: MapPin },
+      { to: "/historico-gps", key: "terreno-d2d", label: "Histórico GPS", icon: Route },
+      { to: "/gestao-territorios", key: "gestao-territorios", label: "Gestão de Territórios", icon: Map },
+    ],
+  },
+  {
+    group: "Apoio Comercial",
+    icon: Headset,
+    items: [
+      { to: "/agenda", key: "agenda", label: "Agenda", icon: Calendar },
+      { to: "/campanhas", key: "campanhas", label: "Campanhas", icon: Megaphone },
+      { to: "/simulador-res-neg", key: "simulador-iberdrola", label: "Simulador RES/NEG", icon: Calculator },
+      { to: "/simulador-medem", key: "simulador-medem", label: "Simulador Medem", icon: Ruler },
+      { to: "/simulador-potencia", key: "simulador-potencia", label: "Simulador de Potência", icon: Zap },
+      { to: "/completar-iban", key: "completar-iban", label: "Completar IBAN", icon: CreditCard },
+    ],
+  },
+  {
+    group: "Propostas",
+    icon: FileCheck,
+    items: [
+      { to: "/propostas", key: "propostas", label: "Propostas", icon: FileCheck },
+    ],
+  },
+  {
+    group: "Pagamentos",
+    icon: Banknote,
+    items: [
+      { to: "/pagamentos", key: "pagamentos", label: "Previsão de Pagamentos", icon: Wallet },
+      { to: "/auto-iberdrola", key: "auto-iberdrola", label: "Auto Iberdrola", icon: FileSpreadsheet },
+      { to: "/autos", key: "auto-iberdrola", label: "Autos", icon: FileText },
+      { to: "/adiantamentos", key: "adiantamentos", label: "Adiantamentos", icon: HandCoins },
+      { to: "/regras", key: "regras", label: "Regras", icon: Scale },
+      { to: "/incentivos", key: "incentivos", label: "Incentivos", icon: Sparkles },
+    ],
+  },
+  {
+    group: "GESTÃO DE EMPRESA",
+    icon: Landmark,
+    items: [
+      { to: "/empresa", key: "empresa", label: "Gestão de Empresa", icon: Landmark },
+      { to: "/centro-custos", key: "empresa", label: "Centro de Custos", icon: Wallet },
+      { to: "/frota", key: "frota", label: "Frota", icon: CarFront },
+      { to: "/plano-mensal", key: "plano-mensal", label: "Plano Mensal", icon: Calculator },
+    ],
+  },
+  {
+    group: "Análise",
+    icon: PieChart,
+    items: [
+      { to: "/relatorios", key: "relatorios", label: "Relatórios", icon: BarChart3 },
+      { to: "/evolucao", key: "evolucao", label: "Evolução", icon: TrendingUp },
+      { to: "/comparativo", key: "comparativo", label: "Comparativo", icon: Scale },
+      { to: "/medem", key: "medem", label: "Análise MEDEM", icon: Gauge },
+      { to: "/filtragem", key: "filtragem", label: "Filtragem", icon: SlidersHorizontal },
+    ],
+  },
+  {
+    group: "Definições",
+    icon: Settings,
+    items: [
+      { to: "/comercializadores", key: "comercializadores", label: "Comercializadores", icon: Plug },
+      { to: "/catalogo-simulador", key: "catalogo-simulador", label: "Catálogo do simulador", icon: SlidersHorizontal },
+      { to: "/assinaturas", key: "assinaturas", label: "Assinaturas", icon: PenLine },
+      { to: "/utilizadores", key: "utilizadores", label: "Utilizadores", icon: ShieldCheck },
+    ],
+  },
+];
+
+export function canAccess(path: string, permissions: Permissions) {
+  for (const g of NAV) for (const i of g.items) if (i.to === path) return permissions[i.key]?.view ?? false;
+  return true;
+}
+
 /** O logotipo tem duas versoes: a de tema claro (letras azul-escuras) e a de
  * tema escuro (letras em ciano), porque o azul-escuro da marca sobre o fundo
  * quase-preto da app nao passa no contraste minimo de leitura. */
@@ -92,17 +202,16 @@ export function AppShell({ children }: { children: ReactNode }) {
    * navegar. `openGroup` guarda o nome do grupo aberto (null = todos fechados). */
   const [openGroup, setOpenGroup] = useState<string | null>(null);
 
-  const chooser = loc === "/";
-  const search = useSearch();
-  const config = useWorkspaceConfig();
-  const { area, item: activeItem } = workspaceNavigation(loc, search, config);
-  const panelLink = area && supplierPanelLink(config, area, permissions);
-  const panelActive = isPanelPath(loc);
-  const groups = area ? workspaceGroups(config, area, permissions) : [];
-  const activeGroup = groups.find((g) => g.items.some((i) => i.to === activeItem?.to))?.group ?? null;
+  /** O grupo ativo e o que contem a pagina onde estamos. */
+  const activeGroup = NAV.find((g) =>
+    g.items.some((i) => (i.to === "/" ? loc === "/" : loc.startsWith(i.to))),
+  )?.group ?? null;
 
+  /** Ao mudar de pagina ou de permissoes, abre o grupo da pagina atual.
+   * Depende de `activeGroup` para o menu seguir a navegacao (links diretos,
+   * voltar atras do browser) sem o utilizador ter de clicar no titulo. */
   useEffect(() => {
-    setOpenGroup(activeGroup);
+    if (activeGroup) setOpenGroup(activeGroup);
   }, [activeGroup]);
 
   /** No telemovel o menu e uma gaveta: abre no botao do cabecalho. Em ecra
@@ -144,7 +253,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     >
       <div className={`flex h-16 items-center ${wide ? "justify-between px-5" : "justify-center"}`}>
         {wide ? <Logo /> : <img src={logoDark} alt="D2D" className="h-7 w-auto shrink-0 object-contain" />}
-        <button className={`btn-icon lg:hidden ${wide ? "" : "absolute right-2 top-2"}`} aria-label="Fechar menu lateral" onClick={() => setOpen(false)}>
+        <button className={`btn-icon lg:hidden ${wide ? "" : "absolute right-2 top-2"}`} onClick={() => setOpen(false)}>
           <X size={16} />
         </button>
       </div>
@@ -153,40 +262,37 @@ export function AppShell({ children }: { children: ReactNode }) {
           {pinned ? <PinOff size={14} /> : <Pin size={14} />}
         </button>
       </div>
-      <nav aria-label={area ? `Menu de ${area.label}` : "Menu de navegação"} className="flex-1 overflow-y-auto px-3 pb-4">
-        <Link
-          to="/"
-          onClick={() => setOpen(false)}
-          aria-label="Mudar de área"
-          title={wide ? undefined : "Mudar de área"}
-          className={`mt-2 flex min-h-10 items-center gap-3 rounded-[9px] bg-volt/10 text-[13px] font-medium text-volt hover:bg-volt/20 focus-visible:outline-2 focus-visible:outline-volt ${wide ? "px-3" : "justify-center"}`}
-        >
-          <LayoutGrid size={16} aria-hidden="true" />
-          {wide && "Mudar de área"}
-        </Link>
-        {area && wide && <div className="label-mono px-3 pt-5 pb-1 !text-ink-2">{area.label}</div>}
-        {panelLink && (
-          <Link
-            to={panelLink}
-            onClick={() => setOpen(false)}
-            aria-label="Painel geral"
-            aria-current={panelActive ? "page" : undefined}
-            title={wide ? undefined : "Painel geral"}
-            className={`mt-2 flex min-h-9 items-center gap-3 rounded-[9px] text-[13px] transition focus-visible:outline-2 focus-visible:outline-volt ${wide ? "px-3" : "justify-center"} ${panelActive ? "bg-volt/10 font-medium text-volt" : "text-ink-2 hover:bg-surface hover:text-ink"}`}
-          >
-            <LayoutDashboard size={16} aria-hidden="true" />
-            {wide && "Painel geral"}
-          </Link>
-        )}
-        {role === "admin" && area?.id === "definicoes" && <Link className="btn mt-2 w-full justify-start !text-left" to={SETTINGS_PATH} title="Áreas e tipos de venda" onClick={() => setOpen(false)}><SlidersHorizontal size={16} className="shrink-0" />{wide && "Áreas e tipos de venda"}</Link>}
-        {area && (area.parentId || config.areas.some((a) => a.parentId === area.id)) && <Link to={areaLink("/", area.parentId ?? area.id)} className="btn mt-2 w-full justify-start" title="Subáreas" onClick={() => setOpen(false)}><LayoutGrid size={16} />{wide && "Subáreas"}</Link>}
-        {groups.map((g) => {
-          const items = g.items;
+      <nav className="flex-1 overflow-y-auto px-3 pb-4">
+        {NAV.map((g) => {
+          const items = g.items.filter((i) => permissions?.[i.key]?.view !== false);
+          if (!items.length) return null;
+
+          /** "Geral" e um item solto (so o Painel), sem titulo clicavel. */
+          if (g.items.length === 1 && g.group === "Geral") {
+            const i = items[0];
+            const Icon = i.icon;
+            const active = i.to === "/" ? loc === "/" : loc.startsWith(i.to);
+            return (
+              <div key={g.group} className="mt-2">
+                <Link
+                  to={i.to}
+                  onClick={() => setOpen(false)}
+                  title={wide ? undefined : i.label}
+                  className={`group relative mb-0.5 flex h-9 items-center gap-3 rounded-[9px] transition ${wide ? "px-3 text-[13px]" : "justify-center px-0"} ${active ? "bg-volt/10 font-medium text-volt" : "text-ink-2 hover:bg-surface hover:text-ink"}`}
+                >
+                  {active && wide && <span className="absolute -left-3 top-1.5 h-6 w-[3px] rounded-r bg-volt" />}
+                  <Icon size={16} strokeWidth={active ? 2.2 : 1.8} />
+                  {wide && i.label}
+                </Link>
+              </div>
+            );
+          }
+
           const GIcon = g.icon;
           const isOpen = openGroup === g.group;
-          const hasActive = activeGroup === g.group;
+          const hasActive = items.some((i) => (i.to === "/" ? loc === "/" : loc.startsWith(i.to)));
           return (
-            <div key={`${g.area}-${g.group}-${g.items[0]?.to}`} className="mt-1.5 first:mt-2">
+            <div key={g.group} className="mt-1.5 first:mt-2">
               {/* Titulo do grupo: botao que abre/fecha a lista de paginas.
                   No rail recolhido mostra so o icone; ao clicar, o rail
                   expande-se (setHovering) e o grupo abre. */}
@@ -211,15 +317,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               {/* `grid-rows` anima a altura sem medir o conteudo. */}
               {wide && (
                 <div className={`grid transition-all duration-200 ${isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-                  <div className="overflow-hidden" inert={!isOpen}>
+                  <div className="overflow-hidden">
                     {items.map((i) => {
-                      const active = activeItem?.to === i.to;
+                      const active = i.to === "/" ? loc === "/" : loc.startsWith(i.to);
                       const Icon = i.icon;
                       return (
                         <Link
                           key={i.to}
-                          to={area ? areaLink(i.to, area.id) : i.to}
-                          aria-current={active ? "page" : undefined}
+                          to={i.to}
                           onClick={() => setOpen(false)}
                           className={`group relative mb-0.5 flex min-h-9 items-center gap-3 rounded-[9px] py-1.5 pl-9 pr-3 text-[13px] leading-snug transition ${active ? "bg-volt/10 font-medium text-volt" : "text-ink-2 hover:bg-surface hover:text-ink"}`}
                         >
@@ -269,38 +374,26 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen">
-      {!chooser && <div className="fixed inset-y-0 left-0 z-30 hidden w-[var(--sidebar-w,248px)] transition-[width] duration-200 lg:block">{renderSidebar()}</div>}
-      {!chooser && open && (
+      <div className="fixed inset-y-0 left-0 z-30 hidden w-[var(--sidebar-w,248px)] transition-[width] duration-200 lg:block">{renderSidebar()}</div>
+      {open && (
         <div className="fixed inset-0 z-40 flex lg:hidden">
           <div className="animate-in slide-in-from-left duration-200">{renderSidebar(true)}</div>
           <button type="button" aria-label="Fechar menu" className="flex-1" style={{ background: "var(--overlay-bg)" }} onClick={() => setOpen(false)} />
         </div>
       )}
-      <div className={`relative min-w-0 flex-1 pb-12 transition-[padding] duration-200 ${chooser ? "" : expanded ? "lg:pl-[248px]" : "lg:pl-[64px]"}`}>
+      <div className={`relative min-w-0 flex-1 pb-12 transition-[padding] duration-200 ${expanded ? "lg:pl-[248px]" : "lg:pl-[64px]"}`}>
         <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line bg-bg/85 px-4 backdrop-blur">
-          {!chooser && (
-            <button className="btn-icon lg:hidden" aria-label="Abrir menu" aria-expanded={open} onClick={() => setOpen(true)}>
-              <Menu size={18} />
-            </button>
-          )}
-          <div className={chooser ? undefined : "lg:hidden"}><Logo /></div>
+          <button className="btn-icon lg:hidden" onClick={() => setOpen(true)}>
+            <Menu size={18} />
+          </button>
+          <div className="lg:hidden"><Logo /></div>
           <div className="flex-1" />
-          {canView("terreno-d2d", permissions) && (
+          {permissions?.["terreno-d2d"]?.view !== false && (
             <Link to="/terreno-d2d?view=caixa" className="btn-icon" title="Caixa de mensagens (Terreno D2D)">
               <Mail size={16} />
             </Link>
           )}
           <NotificationsBell />
-          {chooser && (
-            <>
-              <button className="btn-icon" onClick={toggleTheme} title={theme === "dark" ? "Modo claro" : "Modo escuro"}>
-                {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
-              </button>
-              <button className="btn-icon" onClick={signOut} title="Terminar sessão">
-                <LogOut size={15} />
-              </button>
-            </>
-          )}
         </header>
         {/* pb-12 reserva espaco para a assinatura fixa nao tapar o ultimo elemento. */}
         <main className="mx-auto w-full max-w-[1400px] min-w-0 px-4 py-8 pb-14 lg:px-8">{children}</main>

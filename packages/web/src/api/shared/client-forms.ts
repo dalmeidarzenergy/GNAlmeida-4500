@@ -1,5 +1,5 @@
 /**
- * Formulários base das vendas, por serviço.
+ * Formulários das vendas (fornecedor único: IBERDROLA), por serviço.
  * Módulo puro (sem dependências de servidor) — usado pela API (validação) e pela web (formulário).
  */
 import { ALL_CONCELHOS, CONCELHOS } from "./concelhos";
@@ -219,9 +219,7 @@ export const BASE_SALE_FORM: FieldDef[] = [
   { key: "notes", label: "Observações", kind: "textarea", full: true },
 ];
 
-export const telecomServiceKey = /^tel-[a-z0-9-]{1,46}$/;
-const telecomFields = new Set(["name", "nif", "contact", "contractNumber", "signatureDate", "address", "city", "district", "municipality", "saleStatus", "notes"]);
-export const getSaleForm = (service?: string | null) => (service && SERVICE_LABELS.includes(service) ? (SALE_FORMS[service] ?? BASE_SALE_FORM) : service && telecomServiceKey.test(service) ? SALE_FORMS.LUZ.filter((f) => telecomFields.has(f.key)) : null);
+export const getSaleForm = (service?: string | null) => (service && SERVICE_LABELS.includes(service) ? (SALE_FORMS[service] ?? BASE_SALE_FORM) : null);
 
 /**
  * Amplia um campo de comercializador com os comercializadores acrescentados

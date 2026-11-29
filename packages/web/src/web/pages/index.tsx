@@ -3,17 +3,14 @@ import { Link } from "wouter";
 import { ArrowUpRight, ArrowDownRight, Zap, Target, ShoppingCart, Receipt, Users, CalendarOff, Clock, Briefcase, AlertTriangle } from "lucide-react";
 import { useDashboard } from "../queries/reports";
 import { useMe } from "../queries/me";
-import { Modal, PageHeader, Stat, Progress, Avatar, Tabs } from "../components/ui/kit";
+import { PageHeader, Stat, Progress, Avatar, Tabs } from "../components/ui/kit";
 import { MonthYearFilter } from "../components/month-year-filter";
 import { EmployeeFilter } from "../components/employee-filter";
 import { TeamFilter, useTeamIds } from "../components/team-filter";
-import { DASHBOARD_SERVICES, ServiceFilter, TelecomServiceFilter } from "../components/service-filter";
+import { DASHBOARD_SERVICES, ServiceFilter } from "../components/service-filter";
 import { TrendChart, Donut } from "../components/charts";
 import { fmtEur, fmtPct, monthLabel, thisMonth } from "../lib/format";
 import { ABSENCE_TYPE, SALE_STATUS } from "../lib/labels";
-import { telecomOptions, type SalesSector } from "../../api/shared/workspace-config";
-import { useWorkspaceConfig } from "../queries/workspace";
-import { SaleForm } from "../components/sale-form";
 
 function Delta({ cur, prev }: { cur: number; prev: number }) {
   if (!prev) return <span className="text-ink-3">sem histórico</span>;
@@ -29,27 +26,30 @@ function Delta({ cur, prev }: { cur: number; prev: number }) {
 
 export default function Dashboard() {
   const me = useMe();
-  const config = useWorkspaceConfig();
-  const [sector, setSector] = useState<SalesSector>("energia");
-  const [selectedTelecom, setTelecom] = useState("");
-  const [newSale, setNewSale] = useState(false);
-  const isTelecom = sector === "telecom";
-  const options = telecomOptions(config);
-  const telecom = options.some((s) => s.id === selectedTelecom) ? selectedTelecom : "";
   const [selMonth, setSelMonth] = useState(thisMonth());
   const [seller, setSeller] = useState<number | null>(null);
   const [team, setTeam] = useState<number | null>(null);
   const teamIds = useTeamIds(team, selMonth);
   const [services, setServices] = useState<string[]>(DASHBOARD_SERVICES);
   const [aggMonths, setAggMonths] = useState<"3" | "6" | "12" | "0">("6");
-  const q = useDashboard(selMonth, seller, isTelecom ? (telecom ? [telecom] : undefined) : services, team, Number(aggMonths), sector);
-  const firstName = (me.data?.name || "").split(" ")[0];
+  const q = useDashboard(selMonth, seller, services, team, Number(aggMonths));  const firstName = (me.data?.name || "").split(" ")[0];
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Bom dia" : hour < 20 ? "Boa tarde" : "Boa noite";
 
-  const { sales, hr, month = selMonth || thisMonth() } = q.data ?? {};
-  const showCommercial = !!me.data && me.data.role !== "rh";
-  const canSell = me.data?.permissions.vendas?.edit === true;
+  if (q.isLoading || !q.data) {
+    return (
+      <div>
+        <div className="skeleton mb-8 h-14 w-72" />
+        <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="skeleton h-[128px] rounded-[14px]" />
+          ))}
+        </div>
+        <div className="skeleton mt-4 h-[340px] rounded-[14px]" />
+      </div>
+    );
+  }
+  const { sales, hr, month } = q.data;
   const unlinked = me.data?.role === "vendedor" && !me.data.employeeId;
   const allMonths = !selMonth;
   const aggLabel = aggMonths === "0" ? "Todos os meses" : `${aggMonths} meses`;
@@ -57,21 +57,16 @@ export default function Dashboard() {
   return (
     <div>
       <PageHeader eyebrow={monthLabel(month)} title={`${greet}${firstName ? `, ${firstName}` : ""}`}>
-        {showCommercial && (isTelecom ? <TelecomServiceFilter options={options} value={telecom} onChange={setTelecom} /> : <ServiceFilter value={services} onChange={setServices} />)}
-        {showCommercial && me.data?.role === "admin" && <TeamFilter value={team} onChange={setTeam} month={selMonth} />}
-        {showCommercial && me.data?.role === "admin" && <EmployeeFilter month={selMonth} value={seller} onChange={setSeller} onlyIds={teamIds} />}
-        {showCommercial && <MonthYearFilter value={selMonth} onChange={setSelMonth} allowAll />}
-        {showCommercial && canSell && (isTelecom ? (
-          <button className="btn btn-primary" onClick={() => setNewSale(true)}><ShoppingCart size={15} /> Nova venda</button>
-        ) : <Link to="/vendas" className="btn btn-primary"><ShoppingCart size={15} /> Nova venda</Link>)}
+        {sales && <ServiceFilter value={services} onChange={setServices} />}
+        {sales && (me.data?.role === "admin" || me.data?.role === "rh") && <TeamFilter value={team} onChange={setTeam} month={selMonth} />}
+        {sales && (me.data?.role === "admin" || me.data?.role === "rh") && <EmployeeFilter month={selMonth} value={seller} onChange={setSeller} onlyIds={teamIds} />}
+        {sales && <MonthYearFilter value={selMonth} onChange={setSelMonth} allowAll />}
+        {sales && (
+          <Link to="/vendas" className="btn btn-primary">
+            <ShoppingCart size={15} /> Nova venda
+          </Link>
+        )}
       </PageHeader>
-      {showCommercial && <div className="mb-5"><Tabs value={sector} onChange={setSector} items={[{ key: "energia", label: "Energia" }, { key: "telecom", label: "Telecomunicações" }]} /></div>}
-      {q.isError ? <div className="card mb-5 p-5" role="alert">Não foi possível carregar o painel. <button className="btn" onClick={() => void q.refetch()}>Tentar novamente</button></div> : !q.data && (
-        <div role="status" aria-label="A carregar indicadores" className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => <div key={i} className="skeleton h-[128px] rounded-[14px]" />)}
-        </div>
-      )}
-      {newSale && isTelecom && canSell && <Modal open title="Nova venda · Telecomunicações" onClose={() => setNewSale(false)}><SaleForm onClose={() => setNewSale(false)} isAdmin={me.data?.role === "admin"} telecomOnly /></Modal>}
 
       {unlinked && (
         <div className="card rise mb-6 flex items-start gap-3 border-amber/30 bg-amber/5 p-4 text-[13px]">
@@ -96,7 +91,7 @@ export default function Dashboard() {
                 <div className="space-y-2">
                   <Progress value={sales.target ? sales.monthTotal / sales.target : 0} />
                   <div>
-                    {isTelecom ? "Sem meta global de telecomunicações" : allMonths
+                    {allMonths
                       ? sales.monthTotal + " vendas no total · meta de " + sales.target + " para " + monthLabel(month)
                       : sales.monthTotal + " de " + sales.target + " vendas"}
                   </div>

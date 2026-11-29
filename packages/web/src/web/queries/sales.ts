@@ -12,14 +12,6 @@ function useInv() {
 
 export const useClients = () => useQuery(orpc.sales.clients.list.queryOptions());
 export const useOrders = () => useQuery(orpc.sales.orders.list.queryOptions());
-export type SupplierPanelInput = Parameters<typeof orpc.sales.orders.supplierPanel.queryOptions>[0]["input"];
-export const useSupplierPanel = (input: SupplierPanelInput) => useQuery(orpc.sales.orders.supplierPanel.queryOptions({ input }));
-export function useSetSupplierTarget() {
-  const qc = useQueryClient();
-  return useMutation(orpc.sales.orders.setSupplierTarget.mutationOptions({
-    onSuccess: () => qc.invalidateQueries({ queryKey: orpc.sales.orders.supplierPanel.key() }),
-  }));
-}
 export const useTargets = (month: string) => useQuery(orpc.sales.targets.list.queryOptions({ input: { month } }));
 
 export function useSaveClient() {

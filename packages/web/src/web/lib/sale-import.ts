@@ -3,8 +3,7 @@
  * para os campos do formulário da venda. Cada linha do Excel = uma venda, com os dados do cliente na mesma linha.
  */
 import { ALL_CONCELHOS } from "../../api/shared/concelhos";
-import { SERVICE_LABELS, SUPPLIER, telecomServiceKey, fieldOptions, getSaleForm, validateDetails, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
-import { canUseSaleService, companyKind, DEFAULT_WORKSPACE, fieldsFor, saleSupplierKey, telecomOptions, typeIdOf, type Workspace } from "../../api/shared/workspace-config";
+import { SALE_FORMS, SERVICE_LABELS, fieldOptions, getSaleForm, validateDetails, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
 import type { CustomSupplier } from "../../api/shared/suppliers";
 
 /** Excecoes aos nomes de origem: escondidos e renomeados. */
@@ -12,9 +11,6 @@ export type SupplierOverrides = { removed?: string[]; renamed?: Record<string, s
 
 /** Campos especiais da importação (não fazem parte do formulário). */
 export const SPECIAL = {
-  saleNumber: "N.º de venda CRM",
-  supplier: "Comercializador da venda",
-  typeId: "Tipo de venda",
   service: "Serviço",
   seller: "Vendedor",
   statusDate: "Data do Estado",
@@ -22,7 +18,7 @@ export const SPECIAL = {
 export type SpecialKey = keyof typeof SPECIAL;
 
 /** Todos os campos dos formulários (o DUAL contém os campos da LUZ e do GÁS). */
-const BASE_FIELDS = [...new Map(["DUAL", ...SERVICE_LABELS.filter((s) => s !== "DUAL")].flatMap((s) => (getSaleForm(s) ?? []).map((f) => [f.key, f] as const)).reverse()).values()].reverse();
+const BASE_FIELDS: FieldDef[] = SALE_FORMS.DUAL;
 
 /**
  * Campos dos formulários já com os comercializadores acrescentados pelo utilizador:
@@ -49,25 +45,19 @@ const TEMPLATE_LABEL: Record<string, string> = {
 export type Target = { key: string; label: string };
 
 /** Ordem das colunas do modelo e das opções de correspondência (com os comercializadores acrescentados). */
-export function targets(custom?: CustomSupplier[], overrides?: SupplierOverrides, config = DEFAULT_WORKSPACE): Target[] {
+export function targets(custom?: CustomSupplier[], overrides?: SupplierOverrides): Target[] {
   return [
-    { key: "saleNumber", label: SPECIAL.saleNumber },
-    { key: "supplier", label: SPECIAL.supplier },
-    { key: "typeId", label: SPECIAL.typeId },
     { key: "service", label: SPECIAL.service },
     { key: "seller", label: SPECIAL.seller },
     ...allFields(custom, overrides).flatMap((f) => {
       const t = { key: f.key, label: TEMPLATE_LABEL[f.key] ?? f.label };
       return f.key === "saleStatusGas" ? [t, { key: "statusDate", label: SPECIAL.statusDate }] : [t];
     }),
-    ...config.fields.map((f) => ({ key: f.key, label: f.label })),
   ];
 }
 
 /** Lista base (sem acrescentos): as opções de correspondência partem sempre daqui. */
 export const TARGETS: Target[] = targets();
-const targetLabel = new Map(TARGETS.map((t) => [t.key, t.label]));
-const headerOf = (t: Target) => t.key.startsWith("custom_") ? `${t.label} [${t.key}]` : t.label;
 
 /** Normaliza texto para comparação: minúsculas, sem acentos nem pontuação. */
 export const norm = (v: unknown) =>
@@ -122,13 +112,10 @@ for (const f of ALL_FIELDS) if (!aliasIndex.has(norm(f.label))) aliasIndex.set(n
 for (const [k, list] of Object.entries(ALIASES)) for (const a of list) if (!aliasIndex.has(norm(a))) aliasIndex.set(norm(a), k);
 
 /** Sugere o campo de cada coluna do Excel (cada campo só é usado uma vez). */
-export function autoMap(headers: string[], config = DEFAULT_WORKSPACE): (string | null)[] {
-  const aliases = new Map(aliasIndex);
-  for (const f of config.fields) if (!aliases.has(norm(f.label)) && config.fields.filter((x) => norm(x.label) === norm(f.label)).length === 1) aliases.set(norm(f.label), f.key);
+export function autoMap(headers: string[]): (string | null)[] {
   const used = new Set<string>();
   return headers.map((h) => {
-    const code = h.match(/\[(custom_[a-z0-9-]+)\]$/)?.[1];
-    const key = code ? config.fields.find((f) => f.key === code)?.key : aliases.get(norm(h));
+    const key = aliasIndex.get(norm(h));
     if (!key || used.has(key)) return null;
     used.add(key);
     return key;
@@ -252,14 +239,7 @@ export function convertValue(def: FieldDef, raw: unknown): string | boolean | nu
 }
 
 /** Deteta o serviço pelo texto do Excel. */
-function serviceFrom(raw: unknown, config: Workspace, operator: boolean): string | null {
-  const text = cellText(raw);
-  const code = text.match(/\[(tel-[a-z0-9-]+)\]$/)?.[1] ?? text;
-  if (telecomServiceKey.test(code)) return config.telecomServices.find((s) => s.id === code)?.id ?? null;
-  if (operator) {
-    const named = config.telecomServices.find((s) => saleSupplierKey(s.label) === saleSupplierKey(text));
-    if (named) return named.id;
-  }
+function serviceFrom(raw: unknown): string | null {
   const n = norm(raw);
   if (!n) return null;
   if (n.includes("dual") || (n.includes("luz") && n.includes("gas"))) return "DUAL";
@@ -273,8 +253,6 @@ export type Employee = { id: number; name: string; status: string };
 
 /** Encontra o vendedor pelo nome (completo, ou primeiro e último nome, ou parte única do nome). */
 export function sellerFrom(employees: Employee[], raw: unknown): Employee | null {
-  const id = cellText(raw).match(/\[#(\d+)\]$/)?.[1];
-  if (id) return employees.find((e) => e.id === Number(id)) ?? null;
   const n = norm(raw);
   if (!n) return null;
   const exact = employees.filter((e) => norm(e.name) === n);
@@ -282,7 +260,7 @@ export function sellerFrom(employees: Employee[], raw: unknown): Employee | null
   const words = n.split(" ");
   const fl = employees.filter((e) => {
     const w = norm(e.name).split(" ");
-    return words.length > 1 && w[0] === words[0] && w[w.length - 1] === words[words.length - 1];
+    return words.length > 1 && w[0] === words[0] && w.at(-1) === words.at(-1);
   });
   if (fl.length === 1) return fl[0];
   const part = employees.filter((e) => ` ${norm(e.name)} `.includes(` ${n} `));
@@ -291,9 +269,6 @@ export function sellerFrom(employees: Employee[], raw: unknown): Employee | null
 
 export type Prepared = {
   row: number;
-  saleNumber?: string;
-  supplier: string;
-  typeId?: string;
   service: string | null;
   seller: Employee | null;
   sellerRaw: string;
@@ -307,7 +282,7 @@ export type Prepared = {
   defaulted: string[];
 };
 
-export type Options = { defaultService: string; defaultSellerId: number | null; employees: Employee[]; today: string; customSuppliers?: CustomSupplier[]; removedSuppliers?: string[]; renamedSuppliers?: Record<string, string>; config?: Workspace; defaultSupplier?: string; fixedSupplier?: string | null; defaultTypeId?: string };
+export type Options = { defaultService: string; defaultSellerId: number | null; employees: Employee[]; today: string; customSuppliers?: CustomSupplier[] };
 
 /** Converte uma linha do Excel em venda e valida-a com as mesmas regras do formulário. */
 export function prepareRow(cells: unknown[], mapping: (string | null)[], rowNumber: number, opts: Options): Prepared {
@@ -316,31 +291,18 @@ export function prepareRow(cells: unknown[], mapping: (string | null)[], rowNumb
     if (k && (raw[k] == null || raw[k] === "")) raw[k] = cells[i];
   });
   const has = (k: string) => cellText(raw[k]) !== "";
+  let service = has("service") ? serviceFrom(raw.service) : null;
   let error: string | null = null;
   const warnings: string[] = [];
-  const config = opts.config ?? DEFAULT_WORKSPACE;
-  const saleNumber = has("saleNumber") ? cellText(raw.saleNumber) : undefined;
-  const supplierRaw = has("supplier") ? cellText(raw.supplier) : opts.fixedSupplier ?? opts.defaultSupplier ?? SUPPLIER;
-  const supplier = config.suppliers.find((s) => saleSupplierKey(s) === saleSupplierKey(supplierRaw)) ?? supplierRaw;
-  const operator = companyKind(config, supplier) === "operador";
-  let service = has("service") ? serviceFrom(raw.service, config, operator) : null;
-  if (!config.suppliers.includes(supplier) || (opts.fixedSupplier && opts.fixedSupplier !== supplier)) error = `Empresa «${supplierRaw}» inválido nesta vista.`;
-  const typeRaw = has("typeId") ? cellText(raw.typeId) : opts.defaultTypeId;
-  const typeCode = typeRaw?.match(/\[([a-z0-9-]+)\]$/)?.[1];
-  const type = typeRaw ? config.types.find((t) => t.id === (typeCode ?? typeRaw) || (!typeCode && norm(t.label) === norm(typeRaw))) : undefined;
-  if (typeRaw && !type) error ??= `Tipo de venda «${typeRaw}» desconhecido.`;
-  if (has("service") && !service) error ??= `Serviço «${cellText(raw.service)}» desconhecido.`;
+  if (has("service") && !service) error = `Serviço "${cellText(raw.service)}" desconhecido (use LUZ, GÁS, DUAL ou SOLAR).`;
   let serviceAuto = false;
   if (!service && !error) {
     if (opts.defaultService !== "auto") service = opts.defaultService;
-    else if (operator) error = "Indique um serviço de telecomunicações atribuído a este operador.";
     else {
       service = has("cpe") && has("cui") ? "DUAL" : has("cui") ? "GÁS" : "LUZ";
       serviceAuto = true;
     }
   }
-
-  if (service && !saleNumber && !canUseSaleService(config, supplier, service)) error ??= "Este serviço não está disponível para esta empresa.";
 
   const sellerRaw = cellText(raw.seller);
   let seller = sellerRaw ? sellerFrom(opts.employees, sellerRaw) : null;
@@ -348,12 +310,7 @@ export function prepareRow(cells: unknown[], mapping: (string | null)[], rowNumb
   if (!error && sellerRaw && !seller) error = `Vendedor "${sellerRaw}" não encontrado nos funcionários.`;
   if (!error && !seller) error = "Sem vendedor (escolha o vendedor por defeito).";
 
-  const base = (service ? (getSaleForm(service) ?? []) : []).map((f) => withCustomSuppliers(f, opts.customSuppliers, opts.removedSuppliers, opts.renamedSuppliers));
-  const visible = service ? fieldsFor(config, service, type?.id ?? null, base) : [];
-  // Convert all active custom fields: the server resolves the final type/visibility for updates without a type column.
-  const form: FieldDef[] = [...base, ...config.fields.filter((f) => !f.archived).map(({ key, label, kind }) => ({ key, label, kind }))];
-  if (config.fields.some((f) => f.archived && has(f.key))) warnings.push("Os valores dos campos arquivados não são alterados.");
-  if (type && form.some((f) => has(f.key) && !visible.some((x) => x.key === f.key))) warnings.push("Os valores dos campos ocultos neste formulário não são alterados.");
+  const form = (service ? (getSaleForm(service) ?? []) : []).map((f) => withCustomSuppliers(f, opts.customSuppliers, opts.removedSuppliers, opts.renamedSuppliers));
   const details: Details = {};
   const defaulted: string[] = [];
   // O distrito é convertido primeiro: as opções do concelho dependem dele.
@@ -383,25 +340,21 @@ export function prepareRow(cells: unknown[], mapping: (string | null)[], rowNumb
     }
   }
   for (const f of form) if (f.kind === "date" && details[f.key] === "inválida") error ??= `Data inválida em "${f.label}".`;
-  if (!error) error = validateDetails(visible, details);
+  if (!error) error = validateDetails(form, details);
   const statusDate = has("statusDate") ? toIsoDate(raw.statusDate) : null;
   if (!error && statusDate === "inválida") error = 'Data inválida em "Data do Estado".';
   if (!error && statusDate && statusDate > opts.today) error = "A data do estado não pode ser no futuro.";
   if (seller?.status === "inativo") warnings.push(`${seller.name} está inativo.`);
-  return { row: rowNumber, saleNumber, supplier, typeId: type?.id, service, seller, sellerRaw, details, statusDate, error, warning: warnings.join(" ") || null, serviceAuto, sellerDefault: !sellerRaw, defaulted };
+  return { row: rowNumber, service, seller, sellerRaw, details, statusDate, error, warning: warnings.join(" ") || null, serviceAuto, sellerDefault: !sellerRaw, defaulted };
 }
 
 // ---------- Modelo ----------
 
 /** Descarrega o modelo Excel com as colunas, um exemplo e os valores aceites. */
-export async function downloadTemplate(custom?: CustomSupplier[], overrides?: SupplierOverrides, config = DEFAULT_WORKSPACE, supplier = SUPPLIER) {
+export async function downloadTemplate(custom?: CustomSupplier[], overrides?: SupplierOverrides) {
   const XLSX = await import("xlsx");
-  const operator = companyKind(config, supplier) === "operador";
-  const buttons = telecomOptions(config, operator ? supplier : undefined, true);
   const example: Record<string, string> = {
-    supplier,
-    typeId: config.types.find((t) => !t.archived)?.label ?? "",
-    service: operator ? buttons[0]?.label ?? "" : "LUZ",
+    service: "LUZ",
     seller: "Nome do vendedor",
     contractNumber: "",
     oldSupplier: "EDP Comercial",
@@ -413,7 +366,7 @@ export async function downloadTemplate(custom?: CustomSupplier[], overrides?: Su
     city: "Lisboa",
     municipality: "Lisboa",
     district: "Lisboa",
-    cpe: operator ? "" : "PT0002000000000000XX",
+    cpe: "PT0002000000000000XX",
     voltageLevel: "BTN",
     power: "6,9",
     campaign: "",
@@ -426,15 +379,13 @@ export async function downloadTemplate(custom?: CustomSupplier[], overrides?: Su
     statusDate: "",
     notes: "",
   };
-  const targetList = targets(custom, overrides, config).filter((t) => !config.fields.find((f) => f.key === t.key)?.archived);
-  const header = targetList.map(headerOf);
+  const targetList = targets(custom, overrides);
+  const header = targetList.map((t) => t.label);
   const ws = XLSX.utils.aoa_to_sheet([header, targetList.map((t) => example[t.key] ?? "")]);
-  ws["!cols"] = header.map((h) => ({ wch: Math.min(36, Math.max(14, h.length + 2)) }));
+  ws["!cols"] = header.map((h) => ({ wch: Math.max(14, h.length + 2) }));
 
   const lists: [string, string[]][] = [
-    ["Serviço", [...(operator ? [] : SERVICE_LABELS), ...buttons.map((s) => `${s.label} [${s.id}]`)]],
-    [SPECIAL.supplier, config.suppliers],
-    [SPECIAL.typeId, config.types.filter((t) => !t.archived).map((t) => t.label)],
+    ["Serviço", SERVICE_LABELS],
     ...allFields(custom, overrides).filter((f) => f.kind === "select").map((f): [string, string[]] => [
       f.kind === "select" && f.optionsFrom ? "Concelho (da lista, conforme o distrito)" : (TEMPLATE_LABEL[f.key] ?? f.label),
       f.kind === "select" && f.optionsFrom ? ALL_CONCELHOS : f.kind === "select" ? f.options : [],
@@ -449,15 +400,12 @@ export async function downloadTemplate(custom?: CustomSupplier[], overrides?: Su
     ["Como preencher"],
     ["Cada linha é uma venda. Os dados do cliente (nome, NIF, contacto) vão na mesma linha."],
     ["Obrigatórios: Nome do Cliente, NIF (9 dígitos), Contacto e CPE (LUZ/DUAL) ou CUI (GÁS/DUAL)."],
-    ["Energia: LUZ, GÁS, DUAL, SOLAR ou MEDEM. Se ficar vazio, a app deteta pelo CPE/CUI."],
-    ["Telecomunicações: indique um serviço configurado para o operador. Use o nome do botão ou o valor da folha Valores."],
+    ["Serviço: LUZ, GÁS, DUAL ou SOLAR. Se ficar vazio, a app deteta pelo CPE/CUI."],
     ["Vendedor: nome do funcionário como está na app. Se ficar vazio, usa-se o vendedor escolhido na importação."],
     ["Datas: dd/mm/aaaa. A Data de Assinatura é a data da venda."],
     ["Data do Estado: dia em que a venda passou para o Estado da Venda atual (opcional; sem ela usa-se a data da venda)."],
     ["DUAL: Estado da Venda e Estado VTV são os da luz; as colunas \"Gás\" são as do gás (vazias = iguais às da luz)."],
-    ["No mesmo comercializador, se já existir uma venda com o mesmo CPE ou CUI, essa venda é atualizada com os dados do Excel (as células vazias não apagam nada)."],
-    ["N.º de venda CRM: deixe vazio para novas vendas. O número da exportação identifica a venda a atualizar."],
-    ["Tipo de venda: se não houver tipo no ficheiro nem por defeito, mantém-se a classificação anterior ou fica sem classificação."],
+    ["Se já existir uma venda com o mesmo CPE ou CUI, essa venda é atualizada com os dados do Excel (as células vazias não apagam nada)."],
     ["Exceção: se o Número de Contrato for diferente do da venda existente, é criada uma venda nova."],
     ["Se o NIF já existir na app, a venda é juntada a esse cliente (os dados do cliente não são alterados)."],
     ["Pode apagar as colunas de que não precisa. Os valores aceites estão na folha \"Valores\"."],
@@ -471,32 +419,3 @@ export async function downloadTemplate(custom?: CustomSupplier[], overrides?: Su
   XLSX.writeFile(wb, "modelo-importacao-vendas.xlsx");
 }
 
-
-export type ExportSale = { number: string; supplier: string; service: string | null; sellerId: number | null; sellerName: string | null; clientName: string; clientNif: string | null; clientPhone: string | null; details: Details | null; status: string; date: string };
-
-/** Build rows before pagination; values are plain Excel cells, not formulas. */
-export function salesExcelRows(orders: ExportSale[], config: Workspace) {
-  const columns = targets(undefined, undefined, config);
-  return [[...columns.map(headerOf), "Data do registo (CRM)"], ...orders.map((o) => {
-    const type = config.types.find((t) => t.id === typeIdOf(o.details));
-    const button = config.telecomServices.find((s) => s.id === o.service);
-    const values: Details = {
-      ...o.details, saleNumber: o.number, supplier: o.supplier, service: button ? `${button.label} [${button.id}]` : o.service,
-      typeId: type ? `${type.label} [${type.id}]` : null,
-      seller: o.sellerId ? `${o.sellerName ?? ""} [#${o.sellerId}]`.trim() : null,
-      name: o.clientName, nif: o.clientNif, contact: o.clientPhone, saleStatus: o.status, signatureDate: o.details?.signatureDate ?? null,
-    };
-    return [...columns.map(({ key }) => values[key] ?? null), o.date];
-  })];
-}
-
-export async function downloadSales(orders: ExportSale[], config: Workspace) {
-  const XLSX = await import("xlsx");
-  const rows = salesExcelRows(orders, config);
-  const sheet = XLSX.utils.aoa_to_sheet(rows);
-  sheet["!cols"] = rows[0].map((h) => ({ wch: Math.min(35, Math.max(15, String(h).length + 2)) }));
-  if (sheet["!ref"]) sheet["!autofilter"] = { ref: sheet["!ref"] };
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, sheet, "Vendas");
-  XLSX.writeFile(workbook, "vendas.xlsx");
-}

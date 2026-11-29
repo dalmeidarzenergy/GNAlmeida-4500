@@ -1,20 +1,11 @@
-import { SETTINGS_PATH } from "../api/shared/workspace-config";
 import { Suspense, lazy } from "react";
-import { Redirect, Route, Switch, useSearch } from "wouter";
+import { Route, Switch } from "wouter";
 import { Provider } from "./components/provider";
 import { Protected } from "./components/protected";
 import SignInPage from "./pages/sign-in";
-import WorkAreaSelector from "./pages/work-area-selector";
-import { PANEL_PATH } from "./lib/work-areas";
+import Dashboard from "./pages/index";
 
 /** Páginas carregadas só quando abertas (code-splitting), para o bundle inicial ficar leve. */
-const Dashboard = lazy(() => import("./pages/index"));
-const SupplierPanel = lazy(() => import("./pages/supplier-panel"));
-
-function PanelPage() {
-  const areaId = new URLSearchParams(useSearch()).get("area");
-  return areaId === null ? <Dashboard /> : <SupplierPanel areaId={areaId} />;
-}
 const EmployeesPage = lazy(() => import("./pages/employees"));
 const DepartmentsPage = lazy(() => import("./pages/departments"));
 const TeamsPage = lazy(() => import("./pages/teams"));
@@ -61,8 +52,6 @@ const FrotaPage = lazy(() => import("./pages/frota"));
 const PlanoMensalPage = lazy(() => import("./pages/plano-mensal"));
 const GestaoTerritoriosPage = lazy(() => import("./pages/gestao-territorios"));
 
-const WorkspaceSettings = lazy(() => import("./pages/workspace-settings"));
-
 const routes: [string, React.ComponentType][] = [
   ["/agenda", AgendaPage],
   ["/funcionarios", EmployeesPage],
@@ -101,7 +90,6 @@ const routes: [string, React.ComponentType][] = [
   ["/medem", MedemPage],
   ["/filtragem", FiltragemPage],
   ["/utilizadores", UsersPage],
-  [SETTINGS_PATH, WorkspaceSettings],
   ["/terreno-d2d", D2DPage],
   ["/historico-gps", HistoricoGpsPage],
   ["/simulador-res-neg", SimuladorPage],
@@ -110,8 +98,7 @@ const routes: [string, React.ComponentType][] = [
   ["/assinaturas", AssinaturasPage],
   ["/propostas", PropostasPage],
   ["/completar-iban", CompletarIbanPage],
-  [PANEL_PATH, PanelPage],
-  ["/", WorkAreaSelector],
+  ["/", Dashboard],
 ];
 
 function App() {
@@ -129,7 +116,9 @@ function App() {
           </Route>
         ))}
         <Route>
-          <Redirect to="/" replace />
+          <Protected>
+            <Dashboard />
+          </Protected>
         </Route>
       </Switch>
     </Provider>
