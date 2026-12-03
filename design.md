@@ -52,3 +52,8 @@
 - Administradores podem rever e aplicar alterações textuais, avisos e atalhos permitidos no Painel e desfazer a última alteração. Pedidos de código geram apenas uma proposta textual. Sem alterações à identidade, navegação ou permissões existentes.
 - Um clipe junto ao campo da mensagem permite selecionar ficheiros e removê-los antes de enviar. Os nomes aparecem apenas no chat local; os ficheiros seguem para a IA só no pedido em que são anexados.
 - Um pedido explícito de preenchimento por fatura abre um rascunho novo no Simulador RES/NEG, com aviso de revisão e campos não identificados em branco. O cálculo, a gravação e o envio de propostas continuam a requerer ação do utilizador.
+
+## Necessidades
+- «Gestão de Empresa → Necessidades», logo abaixo de «Plano Mensal». Usa o cabeçalho e a tipografia do CRM, cartões adaptados ao tema, grelhas com cabeçalho carvão, totais sobre fundo cinzento e células de entrada amarelas com texto azul.
+- Parâmetros à esquerda e necessidade diária em destaque à direita; no telemóvel os cartões empilham e as tabelas deslizam na horizontal. O progresso usa a cor de ação do CRM e a verificação tem texto e ícone, além da cor.
+- As entradas são manuais e guardadas apenas neste navegador, separadas por conta e por mês. Não há ligação às vendas do CRM.

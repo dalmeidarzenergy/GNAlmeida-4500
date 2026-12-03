@@ -50,6 +50,7 @@ const EmpresaPage = lazy(() => import("./pages/empresa"));
 const CentroCustosPage = lazy(() => import("./pages/centro-custos"));
 const FrotaPage = lazy(() => import("./pages/frota"));
 const PlanoMensalPage = lazy(() => import("./pages/plano-mensal"));
+const NecessidadesPage = lazy(() => import("./pages/necessidades"));
 const GestaoTerritoriosPage = lazy(() => import("./pages/gestao-territorios"));
 
 const routes: [string, React.ComponentType][] = [
@@ -70,6 +71,7 @@ const routes: [string, React.ComponentType][] = [
   ["/centro-custos", CentroCustosPage],
   ["/frota", FrotaPage],
   ["/plano-mensal", PlanoMensalPage],
+  ["/necessidades", NecessidadesPage],
   ["/gestao-territorios", GestaoTerritoriosPage],
   ["/clientes", ClientsPage],
   ["/clientes-a-tratar", ClientesATratarPage],

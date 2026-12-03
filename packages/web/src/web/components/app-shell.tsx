@@ -93,6 +93,7 @@ const NAV: NavGroup[] = [
       { to: "/centro-custos", key: "empresa", label: "Centro de Custos", icon: Wallet },
       { to: "/frota", key: "frota", label: "Frota", icon: CarFront },
       { to: "/plano-mensal", key: "plano-mensal", label: "Plano Mensal", icon: Calculator },
+      { to: "/necessidades", key: "necessidades", label: "Necessidades", icon: Target },
     ],
   },
   {
@@ -147,16 +148,32 @@ export function Logo() {
   );
 }
 
-function useTheme() {
-  const [theme, set] = useState<"dark" | "light">(() => {
-    if (typeof window === "undefined") return "dark";
-    return (localStorage.getItem("theme") as "dark" | "light") || "dark";
+function useTheme(followSystem: boolean) {
+  const [choice, setChoice] = useState<"dark" | "light" | null>(() => {
+    try {
+      const stored = localStorage.getItem("theme");
+      if (stored === "dark" || stored === "light") return stored;
+    } catch { /* O tema ainda pode ser trocado nesta sessão. */ }
+    return null;
   });
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  useEffect(() => {
+    if (!followSystem || choice) return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const sync = () => setSystemDark(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, [followSystem, choice]);
+  const theme = choice ?? (followSystem && !systemDark ? "light" : "dark");
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("theme", theme);
   }, [theme]);
-  const toggle = () => set((t) => (t === "dark" ? "light" : "dark"));
+  function toggle() {
+    const next = theme === "dark" ? "light" : "dark";
+    setChoice(next);
+    try { localStorage.setItem("theme", next); } catch { /* Só nesta sessão. */ }
+  }
   return [theme, toggle] as const;
 }
 function useSidebar() {
@@ -191,7 +208,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const role = (me.data?.role ?? "vendedor") as Role;
   const permissions = me.data?.permissions;
-  const [theme, toggleTheme] = useTheme();
+  const [theme, toggleTheme] = useTheme(loc === "/necessidades");
   const logoDark = useBrandLogo();
 
   const expanded = pinned || hovering;
