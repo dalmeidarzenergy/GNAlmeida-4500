@@ -86,7 +86,7 @@ export async function downloadNeedsPdf(selected: string, inputs: CalendarSetting
   const holidays: string[] = doc.splitTextToSize(`Outros feriados: ${inputs.extraHolidays.map(fullDate).join(", ") || "Nenhum"}`, width);
   doc.text(holidays, margin, y + 7);
   y += 8 + holidays.length * 4;
-  doc.text("Fonte: Metas e Vendas do CRM. Inseridas pela data da venda; anuladas e baixas pela data da mudança de estado.", margin, y + 2);
+  doc.text("Fonte: Metas e Vendas do CRM. Só contam vendas do mês selecionado e mudanças para anulação ou baixa nesse mesmo mês.", margin, y + 2);
   y += 6;
   doc.setFillColor(tint).rect(margin, y, width, 10, "F");
   style(12, blue, true);

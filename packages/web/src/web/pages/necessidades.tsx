@@ -88,7 +88,7 @@ function Calculator({ viewerId, editable, canViewSource }: { viewerId: string; e
   }
 
   return <div className="needs">
-    <PageHeader eyebrow="Gestão de Empresa / Necessidades" title="Calculadora de objetivos de vendas" subtitle="Objetivos de Metas e resultados de Vendas para o mês selecionado.">
+    <PageHeader eyebrow="Gestão de Empresa / Necessidades" title="Calculadora de objetivos de vendas" subtitle="Objetivos e vendas dos funcionários da D2D Consulting para o mês selecionado.">
       <button type="button" className="btn btn-primary" disabled={exporting || !result} onClick={exportPdf}>
         <Download size={16} aria-hidden="true" /> {exporting ? "A preparar PDF…" : "Descarregar PDF"}
       </button>
@@ -150,7 +150,7 @@ function MonthlySummary({ result }: { result: Result }) {
 function Results({ result }: { result: Result }) {
   const { weeks, totals, sellers, team, difference } = result;
   return <>
-    <p className="mb-3 text-xs text-ink-2">Inseridas pela data da venda. Anuladas e baixas pela data da mudança de estado. «Pedido de Baixa» seguido de «Baixa» conta uma vez.</p>
+    <p className="mb-3 text-xs text-ink-2">Só contam vendas do mês selecionado. Anuladas e baixas contam na semana da mudança de estado, se ocorreu nesse mesmo mês. «Pedido de Baixa» seguido de «Baixa» conta uma vez.</p>
     <Sheet id="needs-weekly" title="Semanalmente">
       <thead><tr>{weekHeaders.map((s) => <th scope="col" key={s}>{s}</th>)}</tr></thead>
       <tbody>{weeks.map((w, index) => <tr key={w.start}>

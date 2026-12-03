@@ -17,21 +17,24 @@ export const necessidades = {
         throw new ORPCError("FORBIDDEN", { message: "É necessário ter acesso a Metas e Vendas." });
       }
       const start = `${month}-01`, end = `${month}-31`;
-      const [scope, employeeScope] = await Promise.all([salesOwnerScope(context, sales.sellerId), salesOwnerScope(context, employees.id)]);
+      const employeeScope = and(await salesOwnerScope(context, employees.id), eq(employees.d2dConsulting, true));
       // Mesma seleção de serviços e W2L que a página Vendas. Uma venda DUAL conta uma vez (estado principal).
-      const visible = and(scope, inArray(sales.service, SERVICE_LABELS), sql`(json_type(${sales.details}, '$.w2l') IS NOT 'true' OR json_type(${sales.details}, '$.w2lAdvanced') IS 'true')`);
+      const salesInMonth = and(employeeScope, between(sales.date, start, end), inArray(sales.service, SERVICE_LABELS), sql`(json_type(${sales.details}, '$.w2l') IS NOT 'true' OR json_type(${sales.details}, '$.w2lAdvanced') IS 'true')`);
       const previous = sql<string | null>`(select h.status from sale_status_history h
         where h.sale_id = ${saleStatusHistory.saleId} and h.energy = ${saleStatusHistory.energy}
           and (h.changed_on, h.id) < (${saleStatusHistory.changedOn}, ${saleStatusHistory.id})
         order by h.changed_on desc, h.id desc limit 1)`;
       const [people, goals, entries, changes] = await Promise.all([
         db.select({ id: employees.id, name: employees.name, status: employees.status, hireDate: employees.hireDate, terminationDate: employees.terminationDate }).from(employees).where(employeeScope).orderBy(employees.name),
-        db.select({ sellerId: salesTargets.sellerId, target: salesTargets.target }).from(salesTargets).where(eq(salesTargets.month, month)).orderBy(salesTargets.id),
+        db.select({ sellerId: salesTargets.sellerId, target: salesTargets.target }).from(salesTargets).innerJoin(employees, eq(employees.id, salesTargets.sellerId))
+          .where(and(employeeScope, eq(salesTargets.month, month))).orderBy(salesTargets.id),
         db.select({ date: sales.date, sellerId: sales.sellerId }).from(sales).innerJoin(clients, eq(clients.id, sales.clientId))
-          .where(and(visible, between(sales.date, start, end))),
+          .innerJoin(employees, eq(employees.id, sales.sellerId))
+          .where(salesInMonth),
         db.select({ date: saleStatusHistory.changedOn, sellerId: sales.sellerId, status: saleStatusHistory.status, previous }).from(saleStatusHistory)
           .innerJoin(sales, eq(sales.id, saleStatusHistory.saleId)).innerJoin(clients, eq(clients.id, sales.clientId))
-          .where(and(visible, eq(saleStatusHistory.energy, "luz"), inArray(saleStatusHistory.status, negativeStatuses), between(saleStatusHistory.changedOn, start, end))),
+          .innerJoin(employees, eq(employees.id, sales.sellerId))
+          .where(and(salesInMonth, eq(saleStatusHistory.energy, "luz"), inArray(saleStatusHistory.status, negativeStatuses), between(saleStatusHistory.changedOn, start, end))),
       ]);
       const targetBySeller = new Map<number, number>();
       for (const goal of goals) if (!targetBySeller.has(goal.sellerId)) targetBySeller.set(goal.sellerId, goal.target);

@@ -6,6 +6,7 @@ function useInvalidateHr() {
   return () => {
     qc.invalidateQueries({ queryKey: orpc.hr.key() });
     qc.invalidateQueries({ queryKey: orpc.reports.key() });
+    qc.invalidateQueries({ queryKey: orpc.necessidades.key() });
   };
 }
 
