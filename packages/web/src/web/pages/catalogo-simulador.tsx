@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Search, AlertTriangle, CheckCircle2, Trash2 } from "lucide-react";
 import { orpc } from "../lib/api";
 import { useMe } from "../queries/me";
-import { PageHeader, Modal, Field, SubmitRow, SearchBox, Empty, TableSkeleton, Tabs, Stat, Pagination, ConfirmDelete } from "../components/ui/kit";
+import { ConfirmDeleteModal } from "../components/bulk-select";
+import { PageHeader, Modal, Field, SubmitRow, SearchBox, Empty, TableSkeleton, Tabs, Stat, Pagination } from "../components/ui/kit";
 import { errMsg } from "../lib/format";
 
 const SEGMENTS = [
@@ -126,19 +127,16 @@ export default function CatalogoSimuladorPage() {
 
       {edit && <PlanForm code={edit} onClose={() => setEdit(null)} />}
 
-      <ConfirmDelete
-        open={!!toDelete}
-        onClose={() => setToDelete(null)}
-        pending={remove.isPending}
-        error={remove.error ? errMsg(remove.error) : null}
-        title="Eliminar plano"
-        text={`O plano ${toDelete ?? ""} deixa de aparecer no simulador.`}
-        onConfirm={async () => {
-          if (!toDelete) return;
-          await remove.mutateAsync({ r: toDelete });
-          setToDelete(null);
-        }}
-      />
+      {toDelete && (
+        <ConfirmDeleteModal
+          open
+          title="Eliminar plano?"
+          onClose={() => setToDelete(null)}
+          onConfirm={() => remove.mutateAsync({ r: toDelete })}
+        >
+          O plano <strong>{toDelete}</strong> deixa de aparecer no simulador.
+        </ConfirmDeleteModal>
+      )}
     </div>
   );
 }
