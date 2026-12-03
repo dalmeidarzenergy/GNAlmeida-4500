@@ -8,17 +8,10 @@ export const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && isMonth(s.
 
 export type WeekSales = { entered: number; cancelled: number; lost: number };
 export type Salesperson = { id: string; name: string; target: number; net: number };
-export type MonthInputs = {
-  reference: string;
-  manualDays: number | null;
-  nationalHolidays: boolean;
-  extraHolidays: string[];
-  weekly: Record<string, WeekSales>;
-  sellers: Salesperson[];
-};
-export const zeroWeek: WeekSales = { entered: 0, cancelled: 0, lost: 0 };
-export const newSeller = (): Salesperson => ({ id: crypto.randomUUID(), name: "", target: 0, net: 0 });
-export const initialMonth = (): MonthInputs => ({ reference: "", manualDays: null, nationalHolidays: true, extraHolidays: [], weekly: {}, sellers: [newSeller()] });
+export type CalendarSettings = { reference: string; nationalHolidays: boolean; extraHolidays: string[] };
+export type NeedsActivity = { daily: Record<string, WeekSales>; sellers: Salesperson[] };
+export const initialMonth = (): CalendarSettings => ({ reference: "", nationalHolidays: true, extraHolidays: [] });
+const zeroWeek: WeekSales = { entered: 0, cancelled: 0, lost: 0 };
 
 // Páscoa gregoriana (Meeus/Jones/Butcher), calculada em UTC para evitar desvios de hora legal.
 function easter(year: number) {
@@ -42,7 +35,7 @@ const ratio = (n: number, d: number) => d > 0 ? n / d : null;
 const dailyNeed = (n: number, d: number) => d > 0 ? Math.max(0, Math.ceil(n / d)) : null;
 const summary = (target: number, net: number, days: number) => ({ target, net, gap: target - net, days, daily: ratio(target - net, days), attained: ratio(net, target) });
 
-export function calculateNeeds(month: string, inputs: MonthInputs, today: string) {
+export function calculateNeeds(month: string, inputs: CalendarSettings, activity: NeedsActivity, today: string) {
   const first = timestamp(`${month}-01`);
   const start = new Date(first);
   const last = Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0);
@@ -60,18 +53,25 @@ export function calculateNeeds(month: string, inputs: MonthInputs, today: string
   for (let t = first; t <= last;) {
     const weekday = new Date(t).getUTCDay();
     const end = Math.min(last, t + ((7 - weekday) % 7) * DAY);
-    calendar.push({ start: iso(t), end: iso(end), finished: end <= reference, workdays: workdays(t, end), remaining: workdays(Math.max(t, reference + DAY), end) });
+    calendar.push({ start: iso(t), end: iso(end), finished: end < reference, workdays: workdays(t, end), remaining: workdays(Math.max(t, reference), end) });
     t = end + DAY;
   }
-  const target = inputs.sellers.reduce((sum, s) => sum + s.target, 0);
+  const target = activity.sellers.reduce((sum, s) => sum + s.target, 0);
   const workdaysMonth = calendar.reduce((sum, week) => sum + week.workdays, 0);
-  const remaining = inputs.manualDays ?? calendar.reduce((sum, week) => sum + week.remaining, 0);
+  const remaining = calendar.reduce((sum, week) => sum + week.remaining, 0);
   let calendarBudget = workdaysMonth;
   let credited = 0;
   let accumulated = 0;
   const totals = { ...zeroWeek, net: 0 };
   const weeks = calendar.map((week) => {
-    const sales = inputs.weekly[week.start] ?? zeroWeek;
+    const sales = { ...zeroWeek };
+    for (let t = timestamp(week.start); t <= timestamp(week.end); t += DAY) {
+      const day = activity.daily[iso(t)];
+      if (!day) continue;
+      sales.entered += day.entered;
+      sales.cancelled += day.cancelled;
+      sales.lost += day.lost;
+    }
     const net = netOf(sales);
     // Usar os dias completos no rateio: passar um dia não muda o objetivo da semana.
     const goal = calendarBudget ? Math.round(Math.max(0, target - credited) * week.workdays / calendarBudget) : 0;
@@ -85,7 +85,7 @@ export function calculateNeeds(month: string, inputs: MonthInputs, today: string
     return { ...week, ...sales, net, accumulated, goal, gap, daily: dailyNeed(gap, week.remaining), attained: ratio(net, goal) };
   });
   totals.net = accumulated;
-  const sellers = inputs.sellers.map((s) => ({ ...s, ...summary(s.target, s.net, remaining) }));
+  const sellers = activity.sellers.map((s) => ({ ...s, ...summary(s.target, s.net, remaining) }));
   const team = summary(target, sellers.reduce((sum, s) => sum + s.net, 0), remaining);
   return {
     weeks, sellers, team, totals, difference: team.net - totals.net,

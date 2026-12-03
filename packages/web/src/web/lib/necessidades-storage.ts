@@ -1,17 +1,13 @@
 import { z } from "zod";
-import { initialMonth, isDate, isMonth, type MonthInputs } from "./necessidades";
+import { initialMonth, isDate, isMonth, type CalendarSettings } from "./necessidades";
 
-export const maxSales = 999_999_999;
-const signedCount = z.number().int().min(-maxSales).max(maxSales);
-const count = signedCount.nonnegative();
 const date = z.string().refine(isDate);
 const month = z.string().refine(isMonth);
-const seller = z.object({ id: z.string().uuid(), name: z.string().max(120), target: count, net: signedCount });
-const week = z.object({ entered: count, cancelled: count, lost: count });
-const entry = z.object({ reference: z.union([date, z.literal("")]), manualDays: count.nullable(), nationalHolidays: z.boolean(), extraHolidays: z.array(date), weekly: z.record(date, week), sellers: z.array(seller) });
+// Ao ler a versão anterior, o schema conserva apenas os parâmetros de calendário.
+const entry = z.object({ reference: z.union([date, z.literal("")]), nationalHolidays: z.boolean(), extraHolidays: z.array(date) });
 const store = z.object({ selected: month, months: z.record(month, entry) });
 
-export type NeedsStore = { selected: string; months: Record<string, MonthInputs> };
+export type NeedsStore = { selected: string; months: Record<string, CalendarSettings> };
 
 export function loadNeeds(key: string, selected: string): { data: NeedsStore; failed: boolean } {
   const fallback = { selected, months: { [selected]: initialMonth() } };

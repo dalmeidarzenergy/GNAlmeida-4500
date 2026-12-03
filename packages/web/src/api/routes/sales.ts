@@ -206,7 +206,7 @@ async function scopeSellerIds(ctx: Ctx) {
 }
 
 /** O mesmo âmbito das listagens, também usado nas consultas de leitura do assistente. */
-export async function salesOwnerScope(ctx: Ctx, column: typeof salesTbl.sellerId | typeof clients.ownerId) {
+export async function salesOwnerScope(ctx: Ctx, column: typeof salesTbl.sellerId | typeof clients.ownerId | typeof employees.id) {
   const own = scopeSeller(ctx);
   const team = await scopeSellerIds(ctx);
   return own ? eq(column, own) : team ? inArray(column, team.length ? team : [-1]) : undefined;

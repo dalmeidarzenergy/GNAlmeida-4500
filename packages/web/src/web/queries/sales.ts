@@ -5,6 +5,7 @@ function useInv() {
   const qc = useQueryClient();
   return () => {
     qc.invalidateQueries({ queryKey: orpc.sales.key() });
+    qc.invalidateQueries({ queryKey: orpc.necessidades.key() });
     qc.invalidateQueries({ queryKey: orpc.reports.key() });
     qc.invalidateQueries({ queryKey: orpc.territories.list.key() });
   };
@@ -46,6 +47,7 @@ export function useSetOrderStatus() {
       onError: (_e, _i, ctx) => qc.setQueryData(key, ctx?.prev),
       onSettled: () => {
         qc.invalidateQueries({ queryKey: orpc.sales.key() });
+        qc.invalidateQueries({ queryKey: orpc.necessidades.key() });
         qc.invalidateQueries({ queryKey: orpc.reports.key() });
         qc.invalidateQueries({ queryKey: orpc.territories.list.key() });
       },
@@ -101,6 +103,7 @@ function useLeadInv() {
   const qc = useQueryClient();
   return () => {
     qc.invalidateQueries({ queryKey: orpc.sales.key() });
+    qc.invalidateQueries({ queryKey: orpc.necessidades.key() });
     qc.invalidateQueries({ queryKey: orpc.reports.key() });
   };
 }

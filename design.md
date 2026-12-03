@@ -54,6 +54,8 @@
 - Um pedido explícito de preenchimento por fatura abre um rascunho novo no Simulador RES/NEG, com aviso de revisão e campos não identificados em branco. O cálculo, a gravação e o envio de propostas continuam a requerer ação do utilizador.
 
 ## Necessidades
-- «Gestão de Empresa → Necessidades», logo abaixo de «Plano Mensal». Usa o cabeçalho e a tipografia do CRM, cartões adaptados ao tema, grelhas com cabeçalho carvão, totais sobre fundo cinzento e células de entrada amarelas com texto azul.
+- «Gestão de Empresa → Necessidades», logo abaixo de «Plano Mensal». Usa o cabeçalho e a tipografia do CRM, cartões adaptados ao tema, grelhas de consulta com cabeçalho carvão e totais sobre fundo cinzento.
 - Parâmetros à esquerda e necessidade diária em destaque à direita; no telemóvel os cartões empilham e as tabelas deslizam na horizontal. O progresso usa a cor de ação do CRM e a verificação tem texto e ícone, além da cor.
-- As entradas são manuais e guardadas apenas neste navegador, separadas por conta e por mês. Não há ligação às vendas do CRM.
+- Metas e vendas são consultadas automaticamente para o mês selecionado, apenas com acesso às duas áreas e dentro do âmbito do utilizador. Inseridas contam pela data da venda; perdas contam pelo histórico do estado principal da venda. «Pedido de Baixa» seguido de «Baixa» não conta duas vezes. Os números não são editados nem guardados no navegador.
+- A data de referência (hoje por defeito, em Lisboa) está incluída nos dias em falta se for útil. Só os parâmetros de calendário são guardados no navegador, por conta e mês.
+- «Descarregar PDF» no cabeçalho, também em modo de consulta. Exporta apenas o mês apresentado, no navegador, em A4 horizontal, com resumo e grelhas paginadas.
