@@ -63,3 +63,7 @@
 ## Simulador RES/NEG
 - A tarifa bi-horária pede os kWh em vazio e fora de vazio e soma-os automaticamente no campo de consumo total. Sem consumo num período, indica-se 0.
 - Ao abrir propostas antigas, o total e a percentagem guardados são convertidos em kWh por período; não se alteram os registos guardados até gravar a proposta.
+
+## Documentos dos funcionários
+- A ficha guardada tem a aba «Documentos» a seguir a «Autos», com nome, data e tamanho dos anexos e ações de anexar e descarregar.
+- Só quem pode editar a ficha tem acesso. Os ficheiros ficam na base de dados, fora das pastas públicas, e não são enviados ao Assistente.

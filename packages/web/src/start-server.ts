@@ -62,6 +62,17 @@ if (existsSync(dbPath)) {
     db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_territories_location ON territories(location_key)`);
     migrateTerritoryMunicipalities(db);
 
+    db.run(`CREATE TABLE IF NOT EXISTS employee_documents (
+      id TEXT PRIMARY KEY NOT NULL,
+      employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      content BLOB NOT NULL,
+      created_at INTEGER NOT NULL
+    )`);
+    db.run(`CREATE INDEX IF NOT EXISTS idx_employee_documents_employee_date
+      ON employee_documents(employee_id, created_at, id)`);
+
     // Frota: tabelas novas. `CREATE TABLE IF NOT EXISTS` e idempotente e deixa
     // as bases antigas (sem frota) a funcionar assim que o servidor arranca.
     db.run(`CREATE TABLE IF NOT EXISTS vehicles (

@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { Plus, Pencil, Mail, Phone, List, Network, Crown, AlertTriangle, Camera, Loader2, Trash2 } from "lucide-react";
 import { client } from "../lib/api";
 import { canManage, NON_MANAGER_POSITIONS } from "../../api/shared/hierarchy";
+import { EmployeeDocuments } from "../components/employee-documents";
+import { useMe } from "../queries/me";
 import { OrgChart } from "../components/org-chart";
 import { TeamFilter, useTeamIds } from "../components/team-filter";
 import { useDepartments, useEmployees, usePositions, useRemoveEmployee, useSaveEmployee } from "../queries/hr";
@@ -86,7 +88,9 @@ function EmployeeForm({ initial, onClose }: { initial: Emp | null; onClose: () =
   const [preview, setPreview] = useState<string | null>(initial?.photoUrl ?? null);
   const [uploading, setUploading] = useState(false);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
-  const [tab, setTab] = useState<"dados" | "autos">("dados");
+  const [tab, setTab] = useState<"dados" | "autos" | "documentos">("dados");
+  const permission = useMe().data?.permissions.funcionarios;
+  const canUseDocuments = !!(permission?.view && permission?.edit);
   const posOptions = (positions.data ?? []).filter((p) => !f.departmentId || p.departmentId === f.departmentId);
   const all = emps.data ?? [];
   const top = all.find((e) => e.managerId == null && e.id !== initial?.id);
@@ -154,15 +158,18 @@ function EmployeeForm({ initial, onClose }: { initial: Emp | null; onClose: () =
     <div>
       {initial && (
         <div className="mb-4">
-          <Tabs value={tab} onChange={setTab} items={[
+          <Tabs value={tab === "documentos" && !canUseDocuments ? "dados" : tab} onChange={setTab} items={[
             { key: "dados" as const, label: "Dados" },
             { key: "autos" as const, label: "Autos" },
+            ...(canUseDocuments ? [{ key: "documentos" as const, label: "Documentos" }] : []),
           ]} />
         </div>
       )}
 
       {tab === "autos" && initial ? (
         <EmployeeAutos employeeId={initial.id} />
+      ) : tab === "documentos" && initial && canUseDocuments ? (
+        <EmployeeDocuments key={initial.id} employeeId={initial.id} />
       ) : (
       <form onSubmit={submit}>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -297,7 +304,7 @@ function EmployeeForm({ initial, onClose }: { initial: Emp | null; onClose: () =
         pending={save.isPending || uploading}
         onCancel={onClose}
         error={error}
-        extra={initial && <ConfirmDelete pending={remove.isPending} onConfirm={async () => { await remove.mutateAsync({ id: initial.id }); onClose(); }} />}
+        extra={initial && <ConfirmDelete description="A ficha e os documentos anexados serão eliminados da aplicação." pending={remove.isPending} onConfirm={async () => { await remove.mutateAsync({ id: initial.id }); onClose(); }} />}
       />
       </form>
       )}

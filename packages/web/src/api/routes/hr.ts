@@ -134,7 +134,7 @@ async function moveMember(employeeId: number, teamId: number | null, date: strin
 }
 
 /** Ids que um chefe de equipa pode ver/gerir: ele próprio e os membros das equipas que chefia. */
-async function teamScopeIds(context: { employeeId?: number | null }) {
+export async function teamScopeIds(context: { employeeId?: number | null }) {
   if (!context.employeeId) return [];
   const led = await db.select({ id: teams.id }).from(teams).where(eq(teams.leaderId, context.employeeId));
   if (!led.length) return [context.employeeId];

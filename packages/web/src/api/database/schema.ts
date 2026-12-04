@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, index, uniqueIndex, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, blob, index, uniqueIndex, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { user } from "./auth-schema";
 
 export * from "./auth-schema";
@@ -77,6 +77,15 @@ export const employees = sqliteTable("employees", {
   d2dConsulting: integer("d2d_consulting", { mode: "boolean" }).notNull().default(true),
   createdAt: createdAt(),
 });
+
+export const employeeDocuments = sqliteTable("employee_documents", {
+  id: text("id").primaryKey().notNull(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  size: integer("size").notNull(),
+  content: blob("content", { mode: "buffer" }).notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("idx_employee_documents_employee_date").on(t.employeeId, t.createdAt, t.id)]);
 
 /** Penalidades VNC (Auto Iberdrola): multa manual subtraída ao comercial, ligada ao ID da venda. */
 export const vncPenalties = sqliteTable("vnc_penalties", {

@@ -7,6 +7,8 @@ import { auth } from "./auth";
 import { ping } from "./routes/ping";
 import { me, users } from "./routes/users";
 import { hr } from "./routes/hr";
+import { employeeDocumentsRoute } from "./routes/employee-documents";
+import { MAX_EMPLOYEE_DOCUMENT_BYTES } from "./shared/employee-documents";
 import { recruitment } from "./routes/recruitment";
 import { commissionTablesRoute } from "./routes/commission-tables";
 import { chiefTablesRoute } from "./routes/chief-tables";
@@ -42,6 +44,7 @@ export const router = {
   me,
   users,
   hr,
+  employeeDocuments: employeeDocumentsRoute,
   recruitment,
   commissionTables: commissionTablesRoute,
   chiefTables: chiefTablesRoute,
@@ -105,5 +108,13 @@ export default new Hono()
   .use("/api/rpc/crmAssistant/attachments", bodyLimit({
     maxSize: MAX_UPLOAD_BODY,
     onError: (c) => c.json({ code: "PAYLOAD_TOO_LARGE", status: 413, message: "O limite total é de 8 MB por mensagem." }, 413),
+  }))
+  .use("/api/rpc/employeeDocuments/*", async (c, next) => {
+    await next();
+    c.header("Cache-Control", "private, no-store");
+  })
+  .use("/api/rpc/employeeDocuments/upload", bodyLimit({
+    maxSize: MAX_EMPLOYEE_DOCUMENT_BYTES + 128 * 1024,
+    onError: (c) => c.json({ code: "PAYLOAD_TOO_LARGE", status: 413, message: "O limite é de 6 MB por ficheiro." }, 413),
   }))
   .route("/", app);
