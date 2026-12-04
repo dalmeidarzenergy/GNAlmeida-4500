@@ -64,5 +64,8 @@ describe("análise de anexos", () => {
     expect(invoiceDraftSchema.shape.days.safeParse(0).success).toBe(false);
     expect(invoiceDraftSchema.shape.tariff.safeParse("<script>").success).toBe(false);
     expect(invoiceDraftSchema.shape.kwh.safeParse(null).success).toBe(true);
+    const outsideOffPeak = invoiceDraftSchema.shape.outsideOffPeakKwh;
+    for (const value of [123.45, 0, null]) expect(outsideOffPeak.safeParse(value).success).toBe(true);
+    expect(outsideOffPeak.safeParse(-1).success).toBe(false);
   });
 });

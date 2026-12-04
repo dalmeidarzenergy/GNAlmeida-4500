@@ -42,7 +42,7 @@ export const invoiceDraftSchema = z.object({
   kwh, net: euro, gasKwh: kwh, gasNet: euro,
   power: z.number().positive().max(1000).nullable(),
   tariff: z.enum(["s", "b", "t"]).nullable(),
-  offPeakKwh: kwh, peakKwh: kwh, midKwh: kwh,
+  offPeakKwh: kwh, outsideOffPeakKwh: kwh, peakKwh: kwh, midKwh: kwh,
   gasTier: z.number().int().min(1).max(4).nullable(),
   fixedRate: unit, energyRate: unit, offPeakRate: unit, outsideOffPeakRate: unit, peakRate: unit, midRate: unit,
   gasFixedRate: unit, gasEnergyRate: unit,

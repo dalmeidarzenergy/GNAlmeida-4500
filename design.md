@@ -59,3 +59,7 @@
 - Metas e vendas são consultadas automaticamente para o mês selecionado, apenas com acesso às duas áreas e dentro do âmbito do utilizador. Só entram funcionários com a opção «Funcionário D2D Consulting» ativa; vendas sem comercial atribuído também não entram. A data da venda tem de pertencer ao mês selecionado. Anulações e baixas contam pela data da mudança do estado principal, apenas se também pertencer ao mês selecionado. «Pedido de Baixa» seguido de «Baixa» não conta duas vezes. Os números não são editados nem guardados no navegador.
 - A data de referência (hoje por defeito, em Lisboa) está incluída nos dias em falta se for útil. Só os parâmetros de calendário são guardados no navegador, por conta e mês.
 - «Descarregar PDF» no cabeçalho, também em modo de consulta. Exporta apenas o mês apresentado, no navegador, em A4 horizontal, com resumo e grelhas paginadas.
+
+## Simulador RES/NEG
+- A tarifa bi-horária pede os kWh em vazio e fora de vazio e soma-os automaticamente no campo de consumo total. Sem consumo num período, indica-se 0.
+- Ao abrir propostas antigas, o total e a percentagem guardados são convertidos em kWh por período; não se alteram os registos guardados até gravar a proposta.
