@@ -68,6 +68,6 @@
 - A ficha guardada tem a aba «Documentos» a seguir a «Autos», com nome, data e tamanho dos anexos e ações de anexar e descarregar.
 - Só quem pode editar a ficha tem acesso. Os ficheiros ficam na base de dados, fora das pastas públicas, e não são enviados ao Assistente.
 
-## Energia e Segurança
-- Logo abaixo de «Painel», o menu lateral apresenta «Energia» como grupo recolhível com a subaba «Iberdrola», seguido do link «Segurança».
-- As duas páginas usam o cabeçalho habitual do CRM e, por agora, não apresentam conteúdo nem dados. «Auto Iberdrola» mantém-se em «Pagamentos».
+## Energia, Telecomunicações e Segurança
+- Logo abaixo de «Painel», o menu lateral apresenta «Energia» com a subaba «Iberdrola», «Telecomunicações» com as subabas «MEO», «NOS» e «VODAFONE», e o link «Segurança», por esta ordem.
+- As páginas usam o cabeçalho habitual do CRM e, por agora, não apresentam conteúdo nem dados. «Auto Iberdrola» mantém-se em «Pagamentos».

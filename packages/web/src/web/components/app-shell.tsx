@@ -1,5 +1,6 @@
 import { useState, useEffect, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
+import { RadioTower, Smartphone } from "lucide-react";
 import {
   ClipboardList, LayoutDashboard, PenLine, Users, UsersRound, Building2, CalendarDays, UserSearch, Contact, ShoppingCart, Target, Megaphone, BarChart3, TrendingUp, ShieldCheck, LogOut, Menu, X, Calendar, MapPin, Route, Calculator, Sun, Moon, Scale, Gauge, Table, Wallet, FileSpreadsheet, Sparkles, CreditCard, Timer, ShieldAlert, Mail, Plug, Pin, PinOff, FileText, HandCoins, SlidersHorizontal, ChevronRight, Briefcase, Map, Headset, Banknote, PieChart, Settings, Ruler, FileCheck, Landmark, CarFront, Zap,
 } from "lucide-react";
@@ -7,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { authClient } from "../lib/auth";
 import { useMe } from "../queries/me";
 import { ROLE_LABEL } from "../lib/labels";
+import { TELECOM_PROVIDERS, TELECOM_SECTION } from "../lib/telecom";
 import { Avatar, Credit } from "./ui/kit";
 import { NotificationsBell } from "./notifications-bell";
 
@@ -20,6 +22,7 @@ type NavGroup = { group: string; icon: typeof Users; items: NavItem[]; standalon
 const NAV: NavGroup[] = [
   { group: "Geral", icon: LayoutDashboard, standalone: true, items: [{ to: "/", key: "painel", label: "Painel", icon: LayoutDashboard }] },
   { group: "Energia", icon: Zap, items: [{ to: "/energia/iberdrola", label: "Iberdrola", icon: Plug }] },
+  { group: TELECOM_SECTION, icon: RadioTower, items: TELECOM_PROVIDERS.map((provider) => ({ ...provider, icon: Smartphone })) },
   { group: "Segurança", icon: ShieldCheck, standalone: true, items: [{ to: "/seguranca", label: "Segurança", icon: ShieldCheck }] },
   {
     group: "Recursos Humanos",
