@@ -4,6 +4,7 @@ import { Provider } from "./components/provider";
 import { Protected } from "./components/protected";
 import SignInPage from "./pages/sign-in";
 import Dashboard from "./pages/index";
+import { EnergyIberdrolaPage, SecurityPage } from "./pages/business-areas";
 
 /** Páginas carregadas só quando abertas (code-splitting), para o bundle inicial ficar leve. */
 const EmployeesPage = lazy(() => import("./pages/employees"));
@@ -54,6 +55,8 @@ const NecessidadesPage = lazy(() => import("./pages/necessidades"));
 const GestaoTerritoriosPage = lazy(() => import("./pages/gestao-territorios"));
 
 const routes: [string, React.ComponentType][] = [
+  ["/energia/iberdrola", EnergyIberdrolaPage],
+  ["/seguranca", SecurityPage],
   ["/agenda", AgendaPage],
   ["/funcionarios", EmployeesPage],
   ["/departamentos", DepartmentsPage],

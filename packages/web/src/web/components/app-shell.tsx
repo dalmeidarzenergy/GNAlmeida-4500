@@ -12,13 +12,15 @@ import { NotificationsBell } from "./notifications-bell";
 
 import type { Permissions, ModuleKey, Role } from "../../api/middleware/auth";
 export type { Role, Permissions };
-type NavItem = { to: string; key: ModuleKey; label: string; icon: typeof Users };
-type NavGroup = { group: string; icon: typeof Users; items: NavItem[] };
+type NavItem = { to: string; key?: ModuleKey; label: string; icon: typeof Users };
+type NavGroup = { group: string; icon: typeof Users; items: NavItem[]; standalone?: true };
 
 /** Titulo de cada grupo do menu, com o icone que o representa e que aparece
- * sozinho no rail recolhido. "Geral" nao tem titulo clicavel: e um item solto. */
+ * sozinho no rail recolhido. Os grupos standalone sao links diretos. */
 const NAV: NavGroup[] = [
-  { group: "Geral", icon: LayoutDashboard, items: [{ to: "/", key: "painel", label: "Painel", icon: LayoutDashboard }] },
+  { group: "Geral", icon: LayoutDashboard, standalone: true, items: [{ to: "/", key: "painel", label: "Painel", icon: LayoutDashboard }] },
+  { group: "Energia", icon: Zap, items: [{ to: "/energia/iberdrola", label: "Iberdrola", icon: Plug }] },
+  { group: "Segurança", icon: ShieldCheck, standalone: true, items: [{ to: "/seguranca", label: "Segurança", icon: ShieldCheck }] },
   {
     group: "Recursos Humanos",
     icon: Briefcase,
@@ -120,7 +122,7 @@ const NAV: NavGroup[] = [
 ];
 
 export function canAccess(path: string, permissions: Permissions) {
-  for (const g of NAV) for (const i of g.items) if (i.to === path) return permissions[i.key]?.view ?? false;
+  for (const g of NAV) for (const i of g.items) if (i.to === path && i.key) return permissions[i.key]?.view ?? false;
   return true;
 }
 
@@ -281,19 +283,19 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
       <nav className="flex-1 overflow-y-auto px-3 pb-4">
         {NAV.map((g) => {
-          const items = g.items.filter((i) => permissions?.[i.key]?.view !== false);
+          const items = g.items.filter((i) => !i.key || permissions?.[i.key]?.view !== false);
           if (!items.length) return null;
 
-          /** "Geral" e um item solto (so o Painel), sem titulo clicavel. */
-          if (g.items.length === 1 && g.group === "Geral") {
+          if (g.standalone) {
             const i = items[0];
             const Icon = i.icon;
             const active = i.to === "/" ? loc === "/" : loc.startsWith(i.to);
             return (
-              <div key={g.group} className="mt-2">
+              <div key={g.group} className="mt-1.5 first:mt-2">
                 <Link
                   to={i.to}
                   onClick={() => setOpen(false)}
+                  aria-current={active ? "page" : undefined}
                   title={wide ? undefined : i.label}
                   className={`group relative mb-0.5 flex h-9 items-center gap-3 rounded-[9px] transition ${wide ? "px-3 text-[13px]" : "justify-center px-0"} ${active ? "bg-volt/10 font-medium text-volt" : "text-ink-2 hover:bg-surface hover:text-ink"}`}
                 >
@@ -343,6 +345,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           key={i.to}
                           to={i.to}
                           onClick={() => setOpen(false)}
+                          aria-current={loc === i.to ? "page" : undefined}
                           className={`group relative mb-0.5 flex min-h-9 items-center gap-3 rounded-[9px] py-1.5 pl-9 pr-3 text-[13px] leading-snug transition ${active ? "bg-volt/10 font-medium text-volt" : "text-ink-2 hover:bg-surface hover:text-ink"}`}
                         >
                           {active && <span className="absolute left-3 top-1.5 h-6 w-[3px] rounded-r bg-volt" />}
