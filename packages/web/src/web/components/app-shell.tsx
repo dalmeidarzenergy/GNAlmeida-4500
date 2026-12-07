@@ -75,24 +75,12 @@ const NAV: NavGroup[] = [
     groups: [{
       group: "Iberdrola",
       icon: Plug,
-      items: [{ to: "/energia/iberdrola", label: "Visão geral", icon: LayoutDashboard }],
+      items: [],
       groups: iberdrolaGroups,
     }],
   },
   { group: TELECOM_SECTION, icon: RadioTower, items: TELECOM_PROVIDERS.map((provider) => ({ ...provider, icon: Smartphone })) },
   { group: "Segurança", icon: ShieldCheck, standalone: true, items: [{ to: "/seguranca", label: "Segurança", icon: ShieldCheck }] },
-  {
-    group: "Recursos Humanos",
-    icon: Briefcase,
-    items: [
-      { to: "/funcionarios", key: "funcionarios", label: "Funcionários", icon: Users },
-      { to: "/departamentos", key: "departamentos", label: "Departamentos e cargos", icon: Building2 },
-      { to: "/equipas", key: "equipas", label: "Equipas", icon: UsersRound },
-      { to: "/ausencias", key: "ausencias", label: "Férias e ausências", icon: CalendarDays },
-      { to: "/recrutamento", key: "recrutamento", label: "Recrutamento", icon: UserSearch },
-      { to: "/tabelas-comissionais", key: "tabelas-comissionais", label: "Tabelas Comissionais", icon: Table },
-    ],
-  },
   {
     group: "Gestão Territorial",
     icon: Map,
@@ -100,18 +88,6 @@ const NAV: NavGroup[] = [
       { to: "/terreno-d2d", key: "terreno-d2d", label: "Terreno D2D", icon: MapPin },
       { to: "/historico-gps", key: "terreno-d2d", label: "Histórico GPS", icon: Route },
       { to: "/gestao-territorios", key: "gestao-territorios", label: "Gestão de Territórios", icon: Map },
-    ],
-  },
-  {
-    group: "Pagamentos",
-    icon: Banknote,
-    items: [
-      { to: "/pagamentos", key: "pagamentos", label: "Previsão de Pagamentos", icon: Wallet },
-      { to: "/auto-iberdrola", key: "auto-iberdrola", label: "Auto Iberdrola", icon: FileSpreadsheet },
-      { to: "/autos", key: "auto-iberdrola", label: "Autos", icon: FileText },
-      { to: "/adiantamentos", key: "adiantamentos", label: "Adiantamentos", icon: HandCoins },
-      { to: "/regras", key: "regras", label: "Regras", icon: Scale },
-      { to: "/incentivos", key: "incentivos", label: "Incentivos", icon: Sparkles },
     ],
   },
   {
@@ -123,6 +99,32 @@ const NAV: NavGroup[] = [
       { to: "/frota", key: "frota", label: "Frota", icon: CarFront },
       { to: "/plano-mensal", key: "plano-mensal", label: "Plano Mensal", icon: Calculator },
       { to: "/necessidades", key: "necessidades", label: "Necessidades", icon: Target },
+    ],
+    groups: [
+      {
+        group: "Recursos Humanos",
+        icon: Briefcase,
+        items: [
+          { to: "/funcionarios", key: "funcionarios", label: "Funcionários", icon: Users },
+          { to: "/departamentos", key: "departamentos", label: "Departamentos e cargos", icon: Building2 },
+          { to: "/equipas", key: "equipas", label: "Equipas", icon: UsersRound },
+          { to: "/ausencias", key: "ausencias", label: "Férias e ausências", icon: CalendarDays },
+          { to: "/recrutamento", key: "recrutamento", label: "Recrutamento", icon: UserSearch },
+          { to: "/tabelas-comissionais", key: "tabelas-comissionais", label: "Tabelas Comissionais", icon: Table },
+        ],
+      },
+      {
+        group: "Pagamentos",
+        icon: Banknote,
+        items: [
+          { to: "/pagamentos", key: "pagamentos", label: "Previsão de Pagamentos", icon: Wallet },
+          { to: "/auto-iberdrola", key: "auto-iberdrola", label: "Auto Iberdrola", icon: FileSpreadsheet },
+          { to: "/autos", key: "auto-iberdrola", label: "Autos", icon: FileText },
+          { to: "/adiantamentos", key: "adiantamentos", label: "Adiantamentos", icon: HandCoins },
+          { to: "/regras", key: "regras", label: "Regras", icon: Scale },
+          { to: "/incentivos", key: "incentivos", label: "Incentivos", icon: Sparkles },
+        ],
+      },
     ],
   },
   {

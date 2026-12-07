@@ -71,4 +71,7 @@
 ## Energia, Telecomunicações e Segurança
 - Logo abaixo de «Painel», o menu lateral apresenta «Energia» com a subaba «Iberdrola», «Telecomunicações» com as subabas «MEO», «NOS» e «VODAFONE», e o link «Segurança», por esta ordem.
 - As páginas usam o cabeçalho habitual do CRM e, por agora, não apresentam conteúdo nem dados. «Auto Iberdrola» mantém-se em «Pagamentos».
-- Em «Energia → Iberdrola», ficam «Vendas», «Apoio Comercial», «Propostas» e «Análise», nesta ordem, com os mesmos links e permissões. A página Iberdrola mantém-se acessível em «Visão geral». Ao abrir um link direto, o menu expande os grupos até à página atual.
+- Em «Energia → Iberdrola», ficam apenas «Vendas», «Apoio Comercial», «Propostas» e «Análise», nesta ordem, com os mesmos links e permissões. Ao abrir um link direto de uma destas áreas, o menu expande os grupos até à página atual.
+
+## Menu Gestão de Empresa
+- «Recursos Humanos» e «Pagamentos» ficam dentro de «Gestão de Empresa», como grupos recolhíveis, sem alterar links ou permissões.
