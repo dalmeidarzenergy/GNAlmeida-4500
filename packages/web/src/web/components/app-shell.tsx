@@ -15,27 +15,9 @@ import { NotificationsBell } from "./notifications-bell";
 import type { Permissions, ModuleKey, Role } from "../../api/middleware/auth";
 export type { Role, Permissions };
 type NavItem = { to: string; key?: ModuleKey; label: string; icon: typeof Users };
-type NavGroup = { group: string; icon: typeof Users; items: NavItem[]; standalone?: true };
+type NavGroup = { group: string; icon: typeof Users; items: NavItem[]; groups?: NavGroup[]; standalone?: true };
 
-/** Titulo de cada grupo do menu, com o icone que o representa e que aparece
- * sozinho no rail recolhido. Os grupos standalone sao links diretos. */
-const NAV: NavGroup[] = [
-  { group: "Geral", icon: LayoutDashboard, standalone: true, items: [{ to: "/", key: "painel", label: "Painel", icon: LayoutDashboard }] },
-  { group: "Energia", icon: Zap, items: [{ to: "/energia/iberdrola", label: "Iberdrola", icon: Plug }] },
-  { group: TELECOM_SECTION, icon: RadioTower, items: TELECOM_PROVIDERS.map((provider) => ({ ...provider, icon: Smartphone })) },
-  { group: "Segurança", icon: ShieldCheck, standalone: true, items: [{ to: "/seguranca", label: "Segurança", icon: ShieldCheck }] },
-  {
-    group: "Recursos Humanos",
-    icon: Briefcase,
-    items: [
-      { to: "/funcionarios", key: "funcionarios", label: "Funcionários", icon: Users },
-      { to: "/departamentos", key: "departamentos", label: "Departamentos e cargos", icon: Building2 },
-      { to: "/equipas", key: "equipas", label: "Equipas", icon: UsersRound },
-      { to: "/ausencias", key: "ausencias", label: "Férias e ausências", icon: CalendarDays },
-      { to: "/recrutamento", key: "recrutamento", label: "Recrutamento", icon: UserSearch },
-      { to: "/tabelas-comissionais", key: "tabelas-comissionais", label: "Tabelas Comissionais", icon: Table },
-    ],
-  },
+const iberdrolaGroups: NavGroup[] = [
   {
     group: "Vendas",
     icon: ShoppingCart,
@@ -48,15 +30,6 @@ const NAV: NavGroup[] = [
       { to: "/estado-vtv", key: "estado-vtv", label: "Estado VTV", icon: ShieldAlert },
       { to: "/w2l", key: "w2l", label: "W2L", icon: ClipboardList },
       { to: "/metas", key: "metas", label: "Metas", icon: Target },
-    ],
-  },
-  {
-    group: "Gestão Territorial",
-    icon: Map,
-    items: [
-      { to: "/terreno-d2d", key: "terreno-d2d", label: "Terreno D2D", icon: MapPin },
-      { to: "/historico-gps", key: "terreno-d2d", label: "Histórico GPS", icon: Route },
-      { to: "/gestao-territorios", key: "gestao-territorios", label: "Gestão de Territórios", icon: Map },
     ],
   },
   {
@@ -76,6 +49,57 @@ const NAV: NavGroup[] = [
     icon: FileCheck,
     items: [
       { to: "/propostas", key: "propostas", label: "Propostas", icon: FileCheck },
+    ],
+  },
+  {
+    group: "Análise",
+    icon: PieChart,
+    items: [
+      { to: "/relatorios", key: "relatorios", label: "Relatórios", icon: BarChart3 },
+      { to: "/evolucao", key: "evolucao", label: "Evolução", icon: TrendingUp },
+      { to: "/comparativo", key: "comparativo", label: "Comparativo", icon: Scale },
+      { to: "/medem", key: "medem", label: "Análise MEDEM", icon: Gauge },
+      { to: "/filtragem", key: "filtragem", label: "Filtragem", icon: SlidersHorizontal },
+    ],
+  },
+];
+
+/** Titulo de cada grupo do menu, com o icone que o representa e que aparece
+ * sozinho no rail recolhido. Os grupos standalone sao links diretos. */
+const NAV: NavGroup[] = [
+  { group: "Geral", icon: LayoutDashboard, standalone: true, items: [{ to: "/", key: "painel", label: "Painel", icon: LayoutDashboard }] },
+  {
+    group: "Energia",
+    icon: Zap,
+    items: [],
+    groups: [{
+      group: "Iberdrola",
+      icon: Plug,
+      items: [{ to: "/energia/iberdrola", label: "Visão geral", icon: LayoutDashboard }],
+      groups: iberdrolaGroups,
+    }],
+  },
+  { group: TELECOM_SECTION, icon: RadioTower, items: TELECOM_PROVIDERS.map((provider) => ({ ...provider, icon: Smartphone })) },
+  { group: "Segurança", icon: ShieldCheck, standalone: true, items: [{ to: "/seguranca", label: "Segurança", icon: ShieldCheck }] },
+  {
+    group: "Recursos Humanos",
+    icon: Briefcase,
+    items: [
+      { to: "/funcionarios", key: "funcionarios", label: "Funcionários", icon: Users },
+      { to: "/departamentos", key: "departamentos", label: "Departamentos e cargos", icon: Building2 },
+      { to: "/equipas", key: "equipas", label: "Equipas", icon: UsersRound },
+      { to: "/ausencias", key: "ausencias", label: "Férias e ausências", icon: CalendarDays },
+      { to: "/recrutamento", key: "recrutamento", label: "Recrutamento", icon: UserSearch },
+      { to: "/tabelas-comissionais", key: "tabelas-comissionais", label: "Tabelas Comissionais", icon: Table },
+    ],
+  },
+  {
+    group: "Gestão Territorial",
+    icon: Map,
+    items: [
+      { to: "/terreno-d2d", key: "terreno-d2d", label: "Terreno D2D", icon: MapPin },
+      { to: "/historico-gps", key: "terreno-d2d", label: "Histórico GPS", icon: Route },
+      { to: "/gestao-territorios", key: "gestao-territorios", label: "Gestão de Territórios", icon: Map },
     ],
   },
   {
@@ -102,17 +126,6 @@ const NAV: NavGroup[] = [
     ],
   },
   {
-    group: "Análise",
-    icon: PieChart,
-    items: [
-      { to: "/relatorios", key: "relatorios", label: "Relatórios", icon: BarChart3 },
-      { to: "/evolucao", key: "evolucao", label: "Evolução", icon: TrendingUp },
-      { to: "/comparativo", key: "comparativo", label: "Comparativo", icon: Scale },
-      { to: "/medem", key: "medem", label: "Análise MEDEM", icon: Gauge },
-      { to: "/filtragem", key: "filtragem", label: "Filtragem", icon: SlidersHorizontal },
-    ],
-  },
-  {
     group: "Definições",
     icon: Settings,
     items: [
@@ -124,9 +137,26 @@ const NAV: NavGroup[] = [
   },
 ];
 
+function* navItems(groups: NavGroup[]): Generator<NavItem> {
+  for (const g of groups) {
+    yield* g.items;
+    if (g.groups) yield* navItems(g.groups);
+  }
+}
+
 export function canAccess(path: string, permissions: Permissions) {
-  for (const g of NAV) for (const i of g.items) if (i.to === path && i.key) return permissions[i.key]?.view ?? false;
+  for (const i of navItems(NAV)) if (i.to === path && i.key) return permissions[i.key]?.view ?? false;
   return true;
+}
+
+const isNavItemActive = ({ to }: NavItem, path: string) => path === to || (to !== "/" && path.startsWith(`${to}/`));
+
+function activeTrail(groups: NavGroup[], path: string): string[] {
+  for (const g of groups) {
+    const inside = g.groups ? activeTrail(g.groups, path) : [];
+    if (inside.length || g.items.some((i) => isNavItemActive(i, path))) return [g.group, ...inside];
+  }
+  return [];
 }
 
 /** O logotipo tem duas versoes: a de tema claro (letras azul-escuras) e a de
@@ -219,22 +249,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const expanded = pinned || hovering;
   const togglePin = () => setPinned(!pinned);
 
-  /** O menu e um acordeao: so um grupo fica aberto de cada vez. O grupo que
-   * contem a pagina atual abre sozinho, para nao perderes o contexto ao
-   * navegar. `openGroup` guarda o nome do grupo aberto (null = todos fechados). */
-  const [openGroup, setOpenGroup] = useState<string | null>(null);
-
-  /** O grupo ativo e o que contem a pagina onde estamos. */
-  const activeGroup = NAV.find((g) =>
-    g.items.some((i) => (i.to === "/" ? loc === "/" : loc.startsWith(i.to))),
-  )?.group ?? null;
-
-  /** Ao mudar de pagina ou de permissoes, abre o grupo da pagina atual.
-   * Depende de `activeGroup` para o menu seguir a navegacao (links diretos,
-   * voltar atras do browser) sem o utilizador ter de clicar no titulo. */
-  useEffect(() => {
-    if (activeGroup) setOpenGroup(activeGroup);
-  }, [activeGroup]);
+  // Um grupo aberto por nível. Navegação direta e histórico abrem os seus antecessores.
+  const [openTrail, setOpenTrail] = useState(() => activeTrail(NAV, loc));
+  useEffect(() => setOpenTrail(activeTrail(NAV, loc)), [loc]);
 
   /** No telemovel o menu e uma gaveta: abre no botao do cabecalho. Em ecra
    * estreito o rail lateral colapsa sozinho (ver `data-shell` no styles.css) e
@@ -253,17 +270,88 @@ export function AppShell({ children }: { children: ReactNode }) {
     navigate("/entrar");
   };
 
-  /**
-   * O menu lateral e o mesmo em desktop e no telemovel, mas no telemovel o
-   * `hover` nunca acontece (o toque nao dispara mouseenter) e o botao de fixar
-   * esta escondido — por isso a gaveta ficaria sempre so com icones. Na gaveta
-   * (`drawer`) o menu aparece sempre aberto, com o nome das abas.
-   *
-   * Em ecra grande o menu fica sempre aberto por omissao (chega para veres os
-   * nomes das abas, incluindo as de baixo); o botao de fixar permite voltar a
-   * fecha-lo se quiseres mais espaco.
-   */
+  const renderGroup = (g: NavGroup, wide: boolean, depth = 0): ReactNode => {
+    const items = g.items.filter((i) => !i.key || permissions?.[i.key]?.view !== false);
+    const groups = g.groups?.map((child) => renderGroup(child, wide, depth + 1)).filter(Boolean);
+    if (!items.length && !groups?.length) return null;
 
+    if (g.standalone) {
+      const i = items[0];
+      const Icon = i.icon;
+      const active = isNavItemActive(i, loc);
+      return (
+        <div key={g.group} className="mt-1.5 first:mt-2">
+          <Link
+            to={i.to}
+            onClick={() => setOpen(false)}
+            aria-current={active ? "page" : undefined}
+            title={wide ? undefined : i.label}
+            className={`group relative mb-0.5 flex h-9 items-center gap-3 rounded-[9px] transition ${wide ? "px-3 text-[13px]" : "justify-center px-0"} ${active ? "bg-volt/10 font-medium text-volt" : "text-ink-2 hover:bg-surface hover:text-ink"}`}
+          >
+            {active && wide && <span className="absolute -left-3 top-1.5 h-6 w-[3px] rounded-r bg-volt" />}
+            <Icon size={16} strokeWidth={active ? 2.2 : 1.8} />
+            {wide && i.label}
+          </Link>
+        </div>
+      );
+    }
+
+    const GIcon = g.icon;
+    const isOpen = openTrail[depth] === g.group;
+    const hasActive = [...navItems([g])].some((i) => isNavItemActive(i, loc));
+    return (
+      <div key={g.group} className={depth ? "ml-3 border-l border-line pl-1.5" : "mt-1.5 first:mt-2"}>
+        {/* Titulo do grupo: botao que abre/fecha a lista de paginas.
+            No rail recolhido mostra so o icone; ao clicar, o rail
+            expande-se (setHovering) e o grupo abre. */}
+        <button
+          type="button"
+          title={g.group}
+          aria-expanded={wide ? isOpen : undefined}
+          onClick={() => {
+            if (!wide) setHovering(true);
+            setOpenTrail((current) => wide && isOpen ? current.slice(0, depth) : [...current.slice(0, depth), g.group]);
+          }}
+          className={`group flex h-9 w-full items-center gap-3 rounded-[9px] transition ${wide ? "px-3" : "justify-center px-0"} ${isOpen && wide ? "text-ink" : hasActive ? "text-volt" : "text-ink-2"} hover:bg-surface hover:text-ink`}
+        >
+          <GIcon size={wide ? 16 : 17} strokeWidth={hasActive ? 2.2 : 1.9} className="shrink-0" />
+          {wide && (
+            <>
+              <span className="label-mono flex-1 text-left text-[10.5px] !text-current">{g.group}</span>
+              <ChevronRight size={14} className={`shrink-0 transition-transform duration-200 ${isOpen ? "rotate-90" : ""}`} />
+            </>
+          )}
+        </button>
+        {/* `grid-rows` anima a altura sem medir o conteudo. */}
+        {wide && (
+          <div className={`grid transition-all duration-200 ${isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+            <div className="overflow-hidden" inert={!isOpen}>
+              {items.map((i) => {
+                const active = isNavItemActive(i, loc);
+                const Icon = i.icon;
+                return (
+                  <Link
+                    key={i.to}
+                    to={i.to}
+                    onClick={() => setOpen(false)}
+                    aria-current={loc === i.to ? "page" : undefined}
+                    className={`group relative mb-0.5 flex min-h-9 items-center gap-3 rounded-[9px] py-1.5 pr-3 text-[13px] leading-snug transition ${depth ? "pl-6" : "pl-9"} ${active ? "bg-volt/10 font-medium text-volt" : "text-ink-2 hover:bg-surface hover:text-ink"}`}
+                  >
+                    {active && <span className="absolute left-3 top-1.5 h-6 w-[3px] rounded-r bg-volt" />}
+                    <Icon size={16} strokeWidth={active ? 2.2 : 1.8} className="shrink-0" />
+                    {i.label}
+                  </Link>
+                );
+              })}
+              {groups}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // Na gaveta móvel os nomes das abas ficam sempre visíveis, sem depender de hover.
   const renderSidebar = (drawer = false) => {
     const wide = drawer || expanded;
     return (
@@ -275,7 +363,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     >
       <div className={`flex h-16 items-center ${wide ? "justify-between px-5" : "justify-center"}`}>
         {wide ? <Logo /> : <img src={logoDark} alt="D2D" className="h-7 w-auto shrink-0 object-contain" />}
-        <button className={`btn-icon lg:hidden ${wide ? "" : "absolute right-2 top-2"}`} onClick={() => setOpen(false)}>
+        <button type="button" aria-label="Fechar menu lateral" className={`btn-icon lg:hidden ${wide ? "" : "absolute right-2 top-2"}`} onClick={() => setOpen(false)}>
           <X size={16} />
         </button>
       </div>
@@ -285,84 +373,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </button>
       </div>
       <nav className="flex-1 overflow-y-auto px-3 pb-4">
-        {NAV.map((g) => {
-          const items = g.items.filter((i) => !i.key || permissions?.[i.key]?.view !== false);
-          if (!items.length) return null;
-
-          if (g.standalone) {
-            const i = items[0];
-            const Icon = i.icon;
-            const active = i.to === "/" ? loc === "/" : loc.startsWith(i.to);
-            return (
-              <div key={g.group} className="mt-1.5 first:mt-2">
-                <Link
-                  to={i.to}
-                  onClick={() => setOpen(false)}
-                  aria-current={active ? "page" : undefined}
-                  title={wide ? undefined : i.label}
-                  className={`group relative mb-0.5 flex h-9 items-center gap-3 rounded-[9px] transition ${wide ? "px-3 text-[13px]" : "justify-center px-0"} ${active ? "bg-volt/10 font-medium text-volt" : "text-ink-2 hover:bg-surface hover:text-ink"}`}
-                >
-                  {active && wide && <span className="absolute -left-3 top-1.5 h-6 w-[3px] rounded-r bg-volt" />}
-                  <Icon size={16} strokeWidth={active ? 2.2 : 1.8} />
-                  {wide && i.label}
-                </Link>
-              </div>
-            );
-          }
-
-          const GIcon = g.icon;
-          const isOpen = openGroup === g.group;
-          const hasActive = items.some((i) => (i.to === "/" ? loc === "/" : loc.startsWith(i.to)));
-          return (
-            <div key={g.group} className="mt-1.5 first:mt-2">
-              {/* Titulo do grupo: botao que abre/fecha a lista de paginas.
-                  No rail recolhido mostra so o icone; ao clicar, o rail
-                  expande-se (setHovering) e o grupo abre. */}
-              <button
-                type="button"
-                title={g.group}
-                aria-expanded={wide ? isOpen : undefined}
-                onClick={() => {
-                  if (!wide) { setHovering(true); if (openGroup !== g.group) setOpenGroup(g.group); return; }
-                  setOpenGroup(isOpen ? null : g.group);
-                }}
-                className={`group flex h-9 w-full items-center gap-3 rounded-[9px] transition ${wide ? "px-3" : "justify-center px-0"} ${isOpen && wide ? "text-ink" : hasActive ? "text-volt" : "text-ink-2"} hover:bg-surface hover:text-ink`}
-              >
-                <GIcon size={wide ? 16 : 17} strokeWidth={hasActive ? 2.2 : 1.9} className="shrink-0" />
-                {wide && (
-                  <>
-                    <span className="label-mono flex-1 text-left text-[10.5px] !text-current">{g.group}</span>
-                    <ChevronRight size={14} className={`shrink-0 transition-transform duration-200 ${isOpen ? "rotate-90" : ""}`} />
-                  </>
-                )}
-              </button>
-              {/* `grid-rows` anima a altura sem medir o conteudo. */}
-              {wide && (
-                <div className={`grid transition-all duration-200 ${isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-                  <div className="overflow-hidden">
-                    {items.map((i) => {
-                      const active = i.to === "/" ? loc === "/" : loc.startsWith(i.to);
-                      const Icon = i.icon;
-                      return (
-                        <Link
-                          key={i.to}
-                          to={i.to}
-                          onClick={() => setOpen(false)}
-                          aria-current={loc === i.to ? "page" : undefined}
-                          className={`group relative mb-0.5 flex min-h-9 items-center gap-3 rounded-[9px] py-1.5 pl-9 pr-3 text-[13px] leading-snug transition ${active ? "bg-volt/10 font-medium text-volt" : "text-ink-2 hover:bg-surface hover:text-ink"}`}
-                        >
-                          {active && <span className="absolute left-3 top-1.5 h-6 w-[3px] rounded-r bg-volt" />}
-                          <Icon size={16} strokeWidth={active ? 2.2 : 1.8} />
-                          {i.label}
-                        </Link>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })}
+        {NAV.map((g) => renderGroup(g, wide))}
       </nav>
       <div className="border-t border-line p-3">
         {wide ? (
@@ -406,7 +417,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       )}
       <div className={`relative min-w-0 flex-1 pb-12 transition-[padding] duration-200 ${expanded ? "lg:pl-[248px]" : "lg:pl-[64px]"}`}>
         <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line bg-bg/85 px-4 backdrop-blur">
-          <button className="btn-icon lg:hidden" onClick={() => setOpen(true)}>
+          <button type="button" aria-label="Abrir menu lateral" aria-expanded={open} className="btn-icon lg:hidden" onClick={() => setOpen(true)}>
             <Menu size={18} />
           </button>
           <div className="lg:hidden"><Logo /></div>
