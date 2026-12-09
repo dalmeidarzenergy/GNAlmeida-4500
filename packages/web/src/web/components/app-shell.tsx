@@ -80,7 +80,7 @@ const NAV: NavGroup[] = [
     }],
   },
   { group: TELECOM_SECTION, icon: RadioTower, items: TELECOM_PROVIDERS.map((provider) => ({ ...provider, icon: Smartphone })) },
-  { group: "Segurança", icon: ShieldCheck, standalone: true, items: [{ to: "/seguranca", label: "Segurança", icon: ShieldCheck }] },
+  { group: "Segurança", icon: ShieldCheck, items: [{ to: "/seguranca/prosegur", label: "Prosegur", icon: ShieldCheck }] },
   {
     group: "Gestão Territorial",
     icon: Map,

@@ -12,3 +12,7 @@ export function TelecomProviderPage({ title }: { title: string }) {
 export function SecurityPage() {
   return <PageHeader title="Segurança" />;
 }
+
+export function ProsegurPage() {
+  return <PageHeader eyebrow="Segurança" title="Prosegur" />;
+}
