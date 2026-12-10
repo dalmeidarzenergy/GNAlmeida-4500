@@ -36,7 +36,6 @@ const iberdrolaGroups: NavGroup[] = [
     group: "Apoio Comercial",
     icon: Headset,
     items: [
-      { to: "/agenda", key: "agenda", label: "Agenda", icon: Calendar },
       { to: "/campanhas", key: "campanhas", label: "Campanhas", icon: Megaphone },
       { to: "/simulador-res-neg", key: "simulador-iberdrola", label: "Simulador RES/NEG", icon: Calculator },
       { to: "/simulador-medem", key: "simulador-medem", label: "Simulador Medem", icon: Ruler },
@@ -68,16 +67,15 @@ const iberdrolaGroups: NavGroup[] = [
  * sozinho no rail recolhido. Os grupos standalone sao links diretos. */
 const NAV: NavGroup[] = [
   { group: "Geral", icon: LayoutDashboard, standalone: true, items: [{ to: "/", key: "painel", label: "Painel", icon: LayoutDashboard }] },
+  { group: "Agenda", icon: Calendar, standalone: true, items: [{ to: "/agenda", key: "agenda", label: "Agenda", icon: Calendar }] },
   {
     group: "Energia",
     icon: Zap,
     items: [],
-    groups: [{
-      group: "Iberdrola",
-      icon: Plug,
-      items: [],
-      groups: iberdrolaGroups,
-    }],
+    groups: [
+      { group: "Iberdrola", icon: Plug, items: [], groups: iberdrolaGroups },
+      { group: "Gold Energy", icon: Plug, standalone: true, items: [{ to: "/energia/gold-energy", label: "Gold Energy", icon: Plug }] },
+    ],
   },
   { group: TELECOM_SECTION, icon: RadioTower, items: TELECOM_PROVIDERS.map((provider) => ({ ...provider, icon: Smartphone })) },
   { group: "Segurança", icon: ShieldCheck, items: [{ to: "/seguranca/prosegur", label: "Prosegur", icon: ShieldCheck }] },
@@ -282,7 +280,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       const Icon = i.icon;
       const active = isNavItemActive(i, loc);
       return (
-        <div key={g.group} className="mt-1.5 first:mt-2">
+        <div key={g.group} className={depth ? "ml-3 border-l border-line pl-1.5" : "mt-1.5 first:mt-2"}>
           <Link
             to={i.to}
             onClick={() => setOpen(false)}

@@ -69,7 +69,8 @@
 - Só quem pode editar a ficha tem acesso. Os ficheiros ficam na base de dados, fora das pastas públicas, e não são enviados ao Assistente.
 
 ## Energia, Telecomunicações e Segurança
-- Logo abaixo de «Painel», o menu lateral apresenta «Energia» com a subaba «Iberdrola», «Telecomunicações» com as subabas «MEO», «NOS» e «VODAFONE», e «Segurança» com a subaba «Prosegur», por esta ordem.
+- No menu lateral, «Agenda» é um link direto entre «Painel» e «Energia», com o mesmo endereço e permissões. Já não aparece em «Apoio Comercial».
+- Depois de «Agenda», o menu lateral apresenta «Energia» com as subabas «Iberdrola» e «Gold Energy», por esta ordem e ao mesmo nível, «Telecomunicações» com as subabas «MEO», «NOS» e «VODAFONE», e «Segurança» com a subaba «Prosegur».
 - As páginas usam o cabeçalho habitual do CRM e, por agora, não apresentam conteúdo nem dados. «Auto Iberdrola» mantém-se em «Pagamentos».
 - Em «Energia → Iberdrola», ficam apenas «Vendas», «Apoio Comercial», «Propostas» e «Análise», nesta ordem, com os mesmos links e permissões. Ao abrir um link direto de uma destas áreas, o menu expande os grupos até à página atual.
 
