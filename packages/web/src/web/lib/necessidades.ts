@@ -35,6 +35,10 @@ const ratio = (n: number, d: number) => d > 0 ? n / d : null;
 const dailyNeed = (n: number, d: number) => d > 0 ? Math.max(0, Math.ceil(n / d)) : null;
 const summary = (target: number, net: number, days: number) => ({ target, net, gap: target - net, days, daily: ratio(target - net, days), attained: ratio(net, target) });
 
+export function filterNeedsActivity(activity: NeedsActivity & { dailyBySeller: Record<string, NeedsActivity["daily"]> }, seller: Salesperson | undefined): NeedsActivity {
+  return seller ? { daily: activity.dailyBySeller[seller.id] ?? {}, sellers: [seller] } : activity;
+}
+
 export function calculateNeeds(month: string, inputs: CalendarSettings, activity: NeedsActivity, today: string) {
   const first = timestamp(`${month}-01`);
   const start = new Date(first);

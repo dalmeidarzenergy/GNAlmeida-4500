@@ -8,7 +8,7 @@ const tint = "#E0EDF4";
 const plain = (text: string) => text.replace(/\s+/g, " ").trim();
 type ReportRow = { values: string[]; total?: boolean };
 
-export async function downloadNeedsPdf(selected: string, inputs: CalendarSettings, today: string, result: NeedsResult) {
+export async function downloadNeedsPdf(selected: string, inputs: CalendarSettings, today: string, result: NeedsResult, commercial?: string) {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ orientation: "landscape", format: "a4", unit: "mm", lineHeight: 1.16, compress: true });
   const margin = 12;
@@ -82,6 +82,11 @@ export async function downloadNeedsPdf(selected: string, inputs: CalendarSetting
 
   pageHeader();
   style(9, muted);
+  if (commercial) {
+    const lines: string[] = doc.splitTextToSize(`Comercial: ${plain(commercial)}`, width);
+    doc.text(lines, margin, y + 2);
+    y += lines.length * 4 + 2;
+  }
   doc.text(`Data de referência: ${fullDate(inputs.reference || today)}${inputs.reference ? "" : " (automática)"}  |  Descontar feriados nacionais: ${inputs.nationalHolidays ? "Sim" : "Não"}`, margin, y + 2);
   const holidays: string[] = doc.splitTextToSize(`Outros feriados: ${inputs.extraHolidays.map(fullDate).join(", ") || "Nenhum"}`, width);
   doc.text(holidays, margin, y + 7);
@@ -109,7 +114,7 @@ export async function downloadNeedsPdf(selected: string, inputs: CalendarSetting
   ]);
   const performance = (row: NeedsResult["team"]) => [show(row.target), show(row.net), show(row.gap), show(row.days), show(row.daily, decimal), show(row.attained, percent)];
   const performanceWidths = [71, 32, 32, 32, 32, 39, 32];
-  table("Por equipa", ["Equipa", ...sellerHeaders], performanceWidths, [{ values: ["D2D Consulting", ...performance(team)] }]);
+  if (!commercial) table("Por equipa", ["Equipa", ...sellerHeaders], performanceWidths, [{ values: ["D2D Consulting", ...performance(team)] }]);
   table("Por comercial", ["Comercial", ...sellerHeaders], performanceWidths, [
     ...(sellers.length ? sellers.map((s) => ({ values: [plain(s.name) || "–", ...performance(s)] })) : [{ values: ["Sem comerciais."] }]),
     { values: ["Total", ...performance(team)], total: true },

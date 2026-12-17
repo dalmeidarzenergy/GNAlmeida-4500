@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { defaultsForRole, effectivePermissions, ROLE_KEYS } from "../../src/api/permissions";
 import { lossTransition, summarizeNeedsActivity } from "../../src/api/shared/necessidades-activity";
-import { calculateNeeds, initialMonth, isDate, nationalHolidays } from "../../src/web/lib/necessidades";
+import { calculateNeeds, filterNeedsActivity, initialMonth, isDate, nationalHolidays } from "../../src/web/lib/necessidades";
 
 const emptyActivity = { daily: {}, sellers: [] };
 const december = (reference: string, entered = 0) => calculateNeeds("2026-12", { ...initialMonth(), reference }, {
@@ -60,6 +60,23 @@ describe("Necessidades", () => {
     expect(run.difference).toBe(0);
     expect(lossTransition("Baixa", null)).toBe("lost");
     expect(lossTransition("Anulado", "Anulado")).toBeNull();
+  });
+  test("filtra metas, entradas e baixas pelo ID, mesmo com nomes iguais ou sem vendas", () => {
+    const activity = summarizeNeedsActivity([
+      { id: 1, name: "Ana", target: 10 }, { id: 2, name: "Ana", target: 20 }, { id: 3, name: "Rui", target: 5 },
+    ], new Map(), [
+      { date: "2026-12-02", sellerId: 1 }, { date: "2026-12-02", sellerId: 2 },
+    ], [
+      { date: "2026-12-07", sellerId: 2, status: "Pedido de Baixa", previous: "Em Fornecimento" },
+      { date: "2026-12-09", sellerId: 2, status: "Baixa", previous: "Pedido de Baixa" },
+    ]);
+    const run = (index?: number) => calculateNeeds("2026-12", initialMonth(), filterNeedsActivity(activity, index === undefined ? undefined : activity.sellers[index]), "2026-12-07");
+    expect(run().month).toMatchObject({ target: 35, net: 1 });
+    expect(run(1).month).toMatchObject({ target: 20, net: 0 });
+    expect(run(1).weeks[1]).toMatchObject({ lost: 1 });
+    expect(run(1).sellers.map(({ id }) => id)).toEqual(["2"]);
+    expect(run(1).difference).toBe(0);
+    expect(run(2).month).toMatchObject({ target: 5, net: 0 });
   });
   test("permissões próprias e mesmos valores iniciais do Plano Mensal", () => {
     for (const role of ROLE_KEYS) {

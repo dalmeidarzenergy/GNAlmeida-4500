@@ -58,6 +58,7 @@
 - Parâmetros à esquerda e necessidade diária em destaque à direita; no telemóvel os cartões empilham e as tabelas deslizam na horizontal. O progresso usa a cor de ação do CRM e a verificação tem texto e ícone, além da cor.
 - Metas e vendas são consultadas automaticamente para o mês selecionado, apenas com acesso às duas áreas e dentro do âmbito do utilizador. Só entram funcionários com a opção «Funcionário D2D Consulting» ativa; vendas sem comercial atribuído também não entram. A data da venda tem de pertencer ao mês selecionado. Anulações e baixas contam pela data da mudança do estado principal, apenas se também pertencer ao mês selecionado. «Pedido de Baixa» seguido de «Baixa» não conta duas vezes. Os números não são editados nem guardados no navegador.
 - A data de referência (hoje por defeito, em Lisboa) está incluída nos dias em falta se for útil. Só os parâmetros de calendário são guardados no navegador, por conta e mês.
+- O filtro «Comercial», junto ao mês, começa em «Todos os comerciais». Ao selecionar um nome, o resumo, as semanas e o PDF mostram apenas esse comercial, sem alterar os dados ou as permissões.
 - «Descarregar PDF» no cabeçalho, também em modo de consulta. Exporta apenas o mês apresentado, no navegador, em A4 horizontal, com resumo e grelhas paginadas.
 
 ## Simulador RES/NEG

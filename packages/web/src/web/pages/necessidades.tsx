@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { CalendarDays, CheckCircle2, CircleAlert, Download, Plus, RotateCcw, X } from "lucide-react";
 import { Empty, Modal, PageHeader } from "../components/ui/kit";
-import { calculateNeeds, initialMonth, isDate, isMonth, todayInLisbon, type CalendarSettings } from "../lib/necessidades";
+import { calculateNeeds, filterNeedsActivity, initialMonth, isDate, isMonth, todayInLisbon, type CalendarSettings } from "../lib/necessidades";
 import { dayMonth, decimal, fullDate, monthStats, percent, sellerHeaders, show, weekHeaders } from "../lib/necessidades-display";
 import { downloadNeedsPdf } from "../lib/necessidades-pdf";
 import { loadNeeds } from "../lib/necessidades-storage";
@@ -35,10 +35,14 @@ function Calculator({ viewerId, editable, canViewSource }: { viewerId: string; e
   const [exportError, setExportError] = useState(false);
   const [holiday, setHoliday] = useState("");
   const [reset, setReset] = useState(false);
+  const [sellerId, setSellerId] = useState("");
   const { selected, months } = data;
   const inputs = months[selected];
   const crm = useNeedsMonth(selected, viewerId, canViewSource);
-  const result = canViewSource && !crm.isError && crm.data ? calculateNeeds(selected, inputs, crm.data, today) : null;
+  const activity = canViewSource && !crm.isError ? crm.data : undefined;
+  const sellers = [...(activity?.sellers ?? [])].sort((a, b) => a.name.localeCompare(b.name, "pt-PT"));
+  const seller = sellers.find((person) => person.id === sellerId);
+  const result = activity ? calculateNeeds(selected, inputs, filterNeedsActivity(activity, seller), today) : null;
 
   useEffect(() => {
     const refresh = () => setToday(todayInLisbon());
@@ -82,7 +86,7 @@ function Calculator({ viewerId, editable, canViewSource }: { viewerId: string; e
     if (!result) return;
     setExporting(true);
     setExportError(false);
-    try { await downloadNeedsPdf(selected, inputs, today, result); }
+    try { await downloadNeedsPdf(selected, inputs, today, result, seller?.name); }
     catch { setExportError(true); }
     finally { setExporting(false); }
   }
@@ -101,6 +105,10 @@ function Calculator({ viewerId, editable, canViewSource }: { viewerId: string; e
         <h2 id="needs-parameters"><CalendarDays size={17} aria-hidden="true" /> Parâmetros</h2>
         <div className="needs-param-grid">
           <label>Mês<input className="input needs-entry" aria-label="Mês" type="month" min="1900-01" max="9999-12" value={selected} onChange={(e) => changeMonth(e.target.value)} /></label>
+          <label>Comercial<select className="input" value={seller?.id ?? ""} disabled={!sellers.length} onChange={(e) => setSellerId(e.target.value)}>
+            <option value="">Todos os comerciais</option>
+            {sellers.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+          </select></label>
           <label>Data de referência<input className="input needs-entry" aria-label="Data de referência" type="date" min={dateMin} max={dateMax} value={inputs.reference} readOnly={!editable} onChange={(e) => {
             const value = e.target.value;
             if (!value || isDate(value)) update((p) => ({ ...p, reference: value }));
@@ -123,7 +131,7 @@ function Calculator({ viewerId, editable, canViewSource }: { viewerId: string; e
         : !result ? <div className="card p-5 text-ink-2" role="status">A carregar dados do CRM…</div>
         : <MonthlySummary result={result} />}
     </div>
-    {result && <Results result={result} />}
+    {result && <Results result={result} filtered={Boolean(seller)} />}
     {editable && <footer className="needs-footer">
       <button type="button" className="btn btn-ghost" onClick={() => setReset(true)}><RotateCcw size={15} aria-hidden="true" /> Repor calendário</button>
     </footer>}
@@ -147,7 +155,7 @@ function MonthlySummary({ result }: { result: Result }) {
   </section>;
 }
 
-function Results({ result }: { result: Result }) {
+function Results({ result, filtered }: { result: Result; filtered: boolean }) {
   const { weeks, totals, sellers, team, difference } = result;
   return <>
     <p className="mb-3 text-xs text-ink-2">Só contam vendas do mês selecionado. Anuladas e baixas contam na semana da mudança de estado, se ocorreu nesse mesmo mês. «Pedido de Baixa» seguido de «Baixa» conta uma vez.</p>
@@ -160,10 +168,10 @@ function Results({ result }: { result: Result }) {
       </tr>)}</tbody>
       <tfoot><tr><th scope="row" colSpan={4}>Total</th><td>{show(totals.entered)}</td><td>{show(totals.cancelled)}</td><td>{show(totals.lost)}</td><td>{show(totals.net)}</td><td colSpan={6} /></tr></tfoot>
     </Sheet>
-    <Sheet id="needs-team" title="Por equipa">
+    {!filtered && <Sheet id="needs-team" title="Por equipa">
       <thead><tr><th scope="col">Equipa</th>{sellerHeaders.map((s) => <th scope="col" key={s}>{s}</th>)}</tr></thead>
       <tbody><tr><th scope="row">D2D Consulting</th><td>{show(team.target)}</td><td>{show(team.net)}</td><Performance row={team} /></tr></tbody>
-    </Sheet>
+    </Sheet>}
     <Sheet id="needs-sellers" title="Por comercial">
       <thead><tr><th scope="col">Comercial</th>{sellerHeaders.map((s) => <th scope="col" key={s}>{s}</th>)}</tr></thead>
       <tbody>{sellers.map((s) => <tr key={s.id}>

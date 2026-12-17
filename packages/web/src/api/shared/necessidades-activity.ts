@@ -17,6 +17,7 @@ export function summarizeNeedsActivity(sellers: Seller[], names: Map<number, str
     sellers.map(({ id, name, target }) => [id, { id: String(id), name, target, net: 0 }]),
   );
   const daily: Record<string, { entered: number; cancelled: number; lost: number }> = {};
+  const dailyBySeller: Record<string, typeof daily> = {};
   function count({ date, sellerId }: Entry, field: "entered" | "cancelled" | "lost") {
     (daily[date] ??= { entered: 0, cancelled: 0, lost: 0 })[field]++;
     let person = people.get(sellerId);
@@ -24,6 +25,8 @@ export function summarizeNeedsActivity(sellers: Seller[], names: Map<number, str
       person = { id: sellerId == null ? "unassigned" : String(sellerId), name: sellerId == null ? "Sem comercial atribuído" : names.get(sellerId) ?? "Comercial sem ficha", target: 0, net: 0 };
       people.set(sellerId, person);
     }
+    const sellerDaily = dailyBySeller[person.id] ??= {};
+    (sellerDaily[date] ??= { entered: 0, cancelled: 0, lost: 0 })[field]++;
     person.net += field === "entered" ? 1 : -1;
   }
   for (const entry of entries) count(entry, "entered");
@@ -31,5 +34,5 @@ export function summarizeNeedsActivity(sellers: Seller[], names: Map<number, str
     const field = lossTransition(change.status, change.previous);
     if (field) count(change, field);
   }
-  return { daily, sellers: [...people.values()] };
+  return { daily, dailyBySeller, sellers: [...people.values()] };
 }
