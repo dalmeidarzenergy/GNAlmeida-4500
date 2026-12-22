@@ -30,5 +30,5 @@ export function maskIdentifiers(text: string) {
     .replace(/\b[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}\b/g, "[email omitido]")
     .replace(/\bPT\s*50(?:[\s.-]*\d){21}\b/gi, "[IBAN omitido]")
     .replace(/\bPT(?:[\s.-]*\d){16}[\s.-]*[A-Z]{2}\b/gi, "[CPE omitido]")
-    .replace(/\bVD-\d{4}-\d{3,9}\b|(?:\+351[\s.-]*)?\b\d(?:[\s.-]*\d){8,}\b/gi, (value) => /^VD-/i.test(value) ? value : "[número omitido]");
+    .replace(/\b(?:IB|VD)-\d{4}-\d{3,9}\b|(?:\+351[\s.-]*)?\b\d(?:[\s.-]*\d){8,}\b/gi, (value) => /^(?:IB|VD)-/i.test(value) ? value : "[número omitido]");
 }

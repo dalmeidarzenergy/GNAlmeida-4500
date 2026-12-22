@@ -1,3 +1,4 @@
+import { assertOperatorEmployee, iberdrolaStaff } from "../shared/operator-staff";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { and, eq, sql } from "drizzle-orm";
@@ -12,7 +13,7 @@ import { writePublic } from "../lib/public-files";
 export const me = authed.handler(async ({ context }) => {
   let employee = null;
   if (context.employeeId) {
-    [employee] = await db.select().from(employees).where(eq(employees.id, context.employeeId));
+    [employee] = await db.select().from(employees).where(and(iberdrolaStaff, eq(employees.id, context.employeeId)));
   }
   return {
     id: context.user.id,
@@ -52,7 +53,7 @@ export const users = {
       })
       .from(user)
       .leftJoin(userRoles, eq(userRoles.userId, user.id))
-      .leftJoin(employees, eq(employees.id, userRoles.employeeId))
+      .leftJoin(employees, and(iberdrolaStaff, eq(employees.id, userRoles.employeeId)))
       .orderBy(user.createdAt);
   }),
   update: requireRoles("admin", "diretor")
@@ -64,7 +65,9 @@ export const users = {
         permissions: permissionsSchema,
       }),
     )
-    .handler(async ({ input }) => {
+    .handler(async ({ input, context }) => {
+      if (!context.permissions.utilizadores?.view || !context.permissions.utilizadores?.edit) throw new ORPCError("FORBIDDEN");
+      if (input.employeeId != null) await assertOperatorEmployee("iberdrola", input.employeeId);
       // Sem permissões explícitas, muda para as do perfil quando o perfil muda; senão mantém as atuais.
       const [prev] = await db.select({ role: userRoles.role }).from(userRoles).where(eq(userRoles.userId, input.userId));
       const permissions: Permissions | null | undefined =
@@ -147,7 +150,7 @@ export const users = {
       }
       // NIF da ficha de funcionário ligada (se houver).
       if (input.employeeNif !== undefined && target.employeeId != null) {
-        await db.update(employees).set({ nif: input.employeeNif }).where(eq(employees.id, target.employeeId));
+        await db.update(employees).set({ nif: input.employeeNif }).where(and(iberdrolaStaff, eq(employees.id, target.employeeId)));
       }
       return { ok: true };
     }),
@@ -166,8 +169,9 @@ export const users = {
     )
     .handler(async ({ input, context }) => {
       if (context.role !== "admin" && context.role !== "diretor" && context.role !== "backoffice") throw new ORPCError("FORBIDDEN", { message: "Sem permissão para criar utilizadores." });
-      // Chefe de Equipa e Gestor Comercial precisam de ficha de funcionário.
-      if ((input.role === "chefe" || input.role === "vendedor") && input.employeeId == null) {
+      if (input.employeeId != null) await assertOperatorEmployee("iberdrola", input.employeeId);
+      // Admin/diretor podem criar contas exclusivas de outros operadores e associar a ficha depois.
+      if (context.role === "backoffice" && (input.role === "chefe" || input.role === "vendedor") && input.employeeId == null) {
         throw new ORPCError("BAD_REQUEST", { message: "Escolha a ficha de funcionário para este perfil." });
       }
       // Backoffice não pode criar Administradores nem Diretores.

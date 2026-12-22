@@ -1,6 +1,7 @@
+import { iberdrolaStaff } from "../shared/operator-staff";
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { authed, requireEdit, requireView } from "../middleware/auth";
 import { db } from "../database";
 import {
@@ -576,7 +577,7 @@ export const fleet = {
     return db
       .select({ id: employees.id, name: employees.name })
       .from(employees)
-      .where(inArray(employees.status, ["ativo", "suspenso"]))
+      .where(and(iberdrolaStaff, inArray(employees.status, ["ativo", "suspenso"])))
       .orderBy(employees.name);
   }),
 };

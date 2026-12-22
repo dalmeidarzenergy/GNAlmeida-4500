@@ -1,3 +1,4 @@
+import { iberdrolaStaff } from "../shared/operator-staff";
 import { z } from "zod";
 import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
 import { authed, requireView, requireEdit } from "../middleware/auth";
@@ -181,7 +182,7 @@ export const commissionTablesRoute = {
 
       const sellers = await db
         .select({ id: employees.id, name: employees.name, commissionTableId: employees.commissionTableId })
-        .from(employees);
+        .from(employees).where(iberdrolaStaff);
       const tables = await db.select().from(commissionTables);
       const rows = await db.select().from(commissionRows).orderBy(asc(commissionRows.position));
       const assignments = await db.select().from(employeeTables).where(eq(employeeTables.kind, "commission"));

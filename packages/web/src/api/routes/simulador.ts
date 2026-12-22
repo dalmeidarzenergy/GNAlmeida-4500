@@ -1,3 +1,4 @@
+import { iberdrolaStaff } from "../shared/operator-staff";
 import type { Hono } from "hono";
 import { eq, and, inArray, isNotNull, desc } from "drizzle-orm";
 import { auth } from "../auth";
@@ -25,7 +26,7 @@ async function resolveCtx(headers: Headers): Promise<Ctx | null> {
 async function loadPeople() {
   const emps = await db
     .select({ id: employees.id, name: employees.name, email: employees.email, managerId: employees.managerId, status: employees.status })
-    .from(employees);
+    .from(employees).where(iberdrolaStaff);
   const roles = await db
     .select({ userId: userRoles.userId, employeeId: userRoles.employeeId })
     .from(userRoles)
@@ -75,7 +76,7 @@ async function resolveEmployeeId(userId: string, email: string): Promise<number 
   if (r?.employeeId != null) return r.employeeId;
   const alvo = (email || "").toLowerCase();
   if (!alvo) return null;
-  const todos = await db.select({ id: employees.id, email: employees.email }).from(employees);
+  const todos = await db.select({ id: employees.id, email: employees.email }).from(employees).where(iberdrolaStaff);
   return todos.find((x) => x.email.toLowerCase() === alvo)?.id ?? null;
 }
 
@@ -307,7 +308,7 @@ export function simulador(app: Hono) {
     if (!ctx) return c.json({ error: "Sem sessão" }, 401);
     let phone = "";
     if (ctx.employeeId) {
-      const [emp] = await db.select({ phone: employees.phone }).from(employees).where(eq(employees.id, ctx.employeeId));
+      const [emp] = await db.select({ phone: employees.phone }).from(employees).where(and(iberdrolaStaff, eq(employees.id, ctx.employeeId)));
       phone = emp?.phone ?? "";
     }
     return c.json({ name: ctx.name, email: "", phone, role: ctx.role });

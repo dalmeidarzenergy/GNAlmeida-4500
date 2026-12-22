@@ -1,3 +1,4 @@
+import { iberdrolaStaff, isOperatorDirector, operatorEmployeeId } from "../shared/operator-staff";
 import { SALE_COUNTED, SERVICE_LABELS } from "../shared/client-forms";
 import { z } from "zod";
 import { and, eq, gte, inArray, lte, notInArray, sql } from "drizzle-orm";
@@ -166,7 +167,13 @@ function createReports(tables: Pick<typeof goldCrmTables, "clients" | "sales" | 
   }
 
   /** Admin: funcionário escolhido; senão, a equipa escolhida; senão, todos. Vendedor: só o próprio. */
-  async function resolveScope(context: { role: string; employeeId?: number | null }, sellerId?: number | null, teamId?: number | null): Promise<SellerScope> {
+  async function resolveScope(context: { role: string; user: { id: string }; employeeId?: number | null }, sellerId?: number | null, teamId?: number | null): Promise<SellerScope> {
+    if (gold) {
+      if (!isOperatorDirector(context.role)) return (await operatorEmployeeId(context.user.id, "goldenergy")) ?? -1;
+      if (!sellerId) return null;
+      const [seller] = await db.select({ id: employees.id }).from(employees).where(and(eq(employees.operator, "goldenergy"), eq(employees.id, sellerId)));
+      return seller?.id ?? -1;
+    }
     if (context.role === "vendedor") return context.employeeId ?? -1;
     if (context.role === "chefe") {
       if (!context.employeeId) return -1;
@@ -809,7 +816,7 @@ async function hrReport(month?: string) {
       departmentColor: departments.color,
     })
     .from(employees)
-    .leftJoin(departments, eq(departments.id, employees.departmentId));
+    .leftJoin(departments, eq(departments.id, employees.departmentId)).where(iberdrolaStaff);
   const active = month ? emps.filter((e) => activeInMonth(e, month)) : emps.filter((e) => e.status !== "inativo");
   const deptMap = new Map<string, { name: string; color: string; count: number; payroll: number }>();
   for (const e of active) {
@@ -887,7 +894,7 @@ export async function costCentersReport(month: string, opts: { d2dOnly?: boolean
         departmentId: employees.departmentId,
         d2dConsulting: employees.d2dConsulting,
       })
-      .from(employees),
+      .from(employees).where(iberdrolaStaff),
     db.select({ id: departments.id, name: departments.name, color: departments.color }).from(departments),
   ]);
   // Centro de Custos: só as pessoas com a caixa "Funcionário D2D Consulting" ligada.

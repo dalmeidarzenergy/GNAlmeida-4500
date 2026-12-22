@@ -1,3 +1,4 @@
+import { iberdrolaStaff } from "../shared/operator-staff";
 import { z } from "zod";
 import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
 import type { Hono } from "hono";
@@ -194,7 +195,7 @@ async function sellerUnitFor(m: string, employeeId: number, extraBtnSales = 0) {
   const importIds = imports.map((i) => i.id);
   if (!importIds.length) return { missingTable: true, unit: null as { luz: number; gas: number; dd: number; fe: number; pel: number } | null };
 
-  const [emp] = await db.select({ id: employees.id, commissionTableId: employees.commissionTableId, forceCommissionsPct: employees.forceCommissionsPct }).from(employees).where(eq(employees.id, employeeId));
+  const [emp] = await db.select({ id: employees.id, commissionTableId: employees.commissionTableId, forceCommissionsPct: employees.forceCommissionsPct }).from(employees).where(and(iberdrolaStaff, eq(employees.id, employeeId)));
   if (!emp) return { missingTable: true, unit: null };
 
   // Tabelas ativas do colaborador: por omissão + atribuições de employee_tables no mês.
@@ -213,7 +214,7 @@ async function sellerUnitFor(m: string, employeeId: number, extraBtnSales = 0) {
 
   // Vendas BTN do comercial no mes (coluna "Nivel de tensao" = BTN).
   const rows = await db.select().from(iberdrolaRows).where(and(inArray(iberdrolaRows.importId, importIds), eq(iberdrolaRows.sheet, "auto")));
-  const staff = await db.select({ id: employees.id, name: employees.name, nif: employees.nif }).from(employees);
+  const staff = await db.select({ id: employees.id, name: employees.name, nif: employees.nif }).from(employees).where(iberdrolaStaff);
   const byNif = new Map(staff.filter((s) => s.nif && s.nif.trim() !== "").map((s) => [normText(s.nif!), s.id] as const));
   const byName = new Map(staff.map((s) => [normText(s.name), s.id] as const));
 
@@ -281,7 +282,7 @@ async function buildCalc(
       forceCommissionsPct: employees.forceCommissionsPct,
       d2dConsulting: employees.d2dConsulting,
     })
-    .from(employees);
+    .from(employees).where(iberdrolaStaff);
   // Funcionários D2D Consulting: os restantes ficam fora do Centro de Custos.
   const d2dOnly = opts.d2dOnly === true;
   const staff = d2dOnly ? staffAll.filter((s) => s.d2dConsulting) : staffAll;
@@ -1135,9 +1136,9 @@ export const iberdrolaRoute = {
       const filterId = restrictToEmployee(context.role, context.employeeId);
       assertOwnEmployee(filterId, input.employeeId);
 
-      const [emp] = await db.select({ id: employees.id }).from(employees).where(eq(employees.id, input.employeeId));
+      const [emp] = await db.select({ id: employees.id }).from(employees).where(and(iberdrolaStaff, eq(employees.id, input.employeeId)));
       if (!emp) return { found: false as const, forceCommissionsPct: 0 };
-      await db.update(employees).set({ forceCommissionsPct: input.pct }).where(eq(employees.id, input.employeeId));
+      await db.update(employees).set({ forceCommissionsPct: input.pct }).where(and(iberdrolaStaff, eq(employees.id, input.employeeId)));
       return { found: true as const, employeeId: input.employeeId, forceCommissionsPct: input.pct };
     }),
 
@@ -1148,7 +1149,7 @@ export const iberdrolaRoute = {
       const filterId = restrictToEmployee(context.role, context.employeeId);
       assertOwnEmployee(filterId, input.employeeId);
 
-      const [emp] = await db.select({ id: employees.id }).from(employees).where(eq(employees.id, input.employeeId));
+      const [emp] = await db.select({ id: employees.id }).from(employees).where(and(iberdrolaStaff, eq(employees.id, input.employeeId)));
       if (!emp) return { found: false as const };
       const [row] = await db.insert(vncPenalties).values({ month: input.month, employeeId: input.employeeId, idVenda: input.idVenda, amount: input.amount }).returning();
       return { found: true as const, vnc: { id: row.id, idVenda: row.idVenda, amount: row.amount } };
@@ -1175,7 +1176,7 @@ export const iberdrolaRoute = {
       note: z.string().trim().max(300).optional(),
     }))
     .handler(async ({ input, context }) => {
-      const [emp] = await db.select({ id: employees.id, name: employees.name }).from(employees).where(eq(employees.id, input.employeeId));
+      const [emp] = await db.select({ id: employees.id, name: employees.name }).from(employees).where(and(iberdrolaStaff, eq(employees.id, input.employeeId)));
       if (!emp) return { found: false as const };
 
       const mode = input.kind === "total" ? "eur" : (input.mode ?? "eur");
@@ -1230,7 +1231,7 @@ export const iberdrolaRoute = {
       note: z.string().trim().max(300).optional(),
     }))
     .handler(async ({ input, context }) => {
-      const [emp] = await db.select({ id: employees.id, name: employees.name }).from(employees).where(eq(employees.id, input.employeeId));
+      const [emp] = await db.select({ id: employees.id, name: employees.name }).from(employees).where(and(iberdrolaStaff, eq(employees.id, input.employeeId)));
       if (!emp) return { found: false as const };
 
       const mode = input.kind === "total" ? "eur" : (input.mode ?? "eur");
@@ -1285,7 +1286,7 @@ export const iberdrolaRoute = {
       note: z.string().trim().max(300).optional(),
     }))
     .handler(async ({ input, context }) => {
-      const [emp] = await db.select({ id: employees.id, name: employees.name }).from(employees).where(eq(employees.id, input.employeeId));
+      const [emp] = await db.select({ id: employees.id, name: employees.name }).from(employees).where(and(iberdrolaStaff, eq(employees.id, input.employeeId)));
       if (!emp) return { ok: false as const, reason: "employee_not_found" as const };
 
       // Saldo pendente = adiantamentos − devoluções − descontos de todos os meses.
@@ -1352,7 +1353,7 @@ export const iberdrolaRoute = {
       const periods = await db.select().from(teamPeriods);
       const memberships = await db.select().from(teamMemberships)
         .where(sql`${teamMemberships.startDate} <= ${monthEnd} AND (${teamMemberships.endDate} IS NULL OR ${teamMemberships.endDate} >= ${monthStart})`);
-      const staff = await db.select({ id: employees.id, name: employees.name }).from(employees);
+      const staff = await db.select({ id: employees.id, name: employees.name }).from(employees).where(iberdrolaStaff);
       const names = new Map(staff.map((s) => [s.id, s.name]));
       const filterId = restrictToEmployee(context.role, context.employeeId);
 
@@ -1401,7 +1402,7 @@ export const iberdrolaRoute = {
   staffList: requireView("auto-iberdrola")
     .input(z.object({ month: z.string().optional() }))
     .handler(async ({ context }) => {
-      const rows = await db.select({ id: employees.id, name: employees.name }).from(employees);
+      const rows = await db.select({ id: employees.id, name: employees.name }).from(employees).where(iberdrolaStaff);
       const filterId = restrictToEmployee(context.role, context.employeeId);
       let result = rows
         .map((r) => ({ employeeId: r.id, employeeName: r.name }));
@@ -1418,7 +1419,7 @@ export const iberdrolaRoute = {
     .input(z.object({ month }))
     .handler(async ({ input, context }) => {
       const rows = await db.select().from(iberdrolaOverrides).where(eq(iberdrolaOverrides.month, input.month));
-      const staff = await db.select({ id: employees.id, name: employees.name }).from(employees);
+      const staff = await db.select({ id: employees.id, name: employees.name }).from(employees).where(iberdrolaStaff);
       const names = new Map(staff.map((s) => [s.id, s.name]));
       const filterId = restrictToEmployee(context.role, context.employeeId);
       let result = rows.map((r) => ({
@@ -1604,7 +1605,7 @@ export const iberdrolaRoute = {
     const out = rows.filter((r): r is { leaderId: number; leaderName: string } => r.leaderId != null);
     // Nome do chefe vem dos funcionários, não do PDF, para não depender do vendedor registado.
     const ids = out.map((r) => r.leaderId);
-    const staff = ids.length ? await db.select({ id: employees.id, name: employees.name }).from(employees).where(inArray(employees.id, ids)) : [];
+    const staff = ids.length ? await db.select({ id: employees.id, name: employees.name }).from(employees).where(and(iberdrolaStaff, inArray(employees.id, ids))) : [];
     const names = new Map(staff.map((s) => [s.id, s.name]));
     return out
       .map((r) => ({ leaderId: r.leaderId, leaderName: names.get(r.leaderId) ?? r.leaderName }))

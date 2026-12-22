@@ -1,3 +1,4 @@
+import { iberdrolaStaff } from "../shared/operator-staff";
 import { z } from "zod";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { requireView, requireEdit } from "../middleware/auth";
@@ -73,7 +74,7 @@ export const chiefTablesRoute = {
 
   /** Associa o escalão de chefe a vários colaboradores de uma vez. */
   assign: requireEdit("tabelas-comissionais").input(z.object({ tableId: z.number().nullable(), employeeIds: z.array(z.number()).min(1).max(500) })).handler(async ({ input }) => {
-    await db.update(employees).set({ chiefTableId: input.tableId }).where(inArray(employees.id, input.employeeIds));
+    await db.update(employees).set({ chiefTableId: input.tableId }).where(and(iberdrolaStaff, inArray(employees.id, input.employeeIds)));
     return { ok: true };
   }),
 
@@ -146,7 +147,7 @@ export const chiefTablesRoute = {
         }
       }
 
-      const staff = await db.select({ id: employees.id, name: employees.name, chiefTableId: employees.chiefTableId }).from(employees);
+      const staff = await db.select({ id: employees.id, name: employees.name, chiefTableId: employees.chiefTableId }).from(employees).where(iberdrolaStaff);
       const chiefAssignments = await db.select().from(employeeTables).where(eq(employeeTables.kind, "chief"));
       const staffWithTable = staff.filter((s) => s.chiefTableId != null || chiefAssignments.some((a) => a.employeeId === s.id && a.chiefTableId != null));
       const chiefStaff = staffWithTable;

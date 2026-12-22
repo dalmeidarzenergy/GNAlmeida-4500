@@ -1,3 +1,4 @@
+import { isCommercialPath } from "../shared/commercial-areas";
 import { GOLD_ROOT, navItems, permissionKey } from "../shared/navigation";
 
 /**
@@ -87,9 +88,11 @@ function buildDefaults(): Record<Role, Permissions> {
     const perms = {} as Permissions;
     for (const key of MODULE_KEYS) {
       const a = (ACCESS as Partial<Record<ModuleKey, ModuleAccess>>)[key];
+      const item = navigationPermissions.get(key);
       perms[key] = a
         ? { view: a.view.includes(role), edit: a.edit.includes(role) }
-        : { view: role === "admin" || navigationPermissions.get(key)?.defaultView === "all", edit: role === "admin" && navigationPermissions.get(key)?.to.startsWith(`${GOLD_ROOT}/`) === true && navigationPermissions.get(key)?.viewOnly !== true };
+        : item?.tabOnly ? { view: ["admin", "diretor", "rh"].includes(role), edit: ["admin", "diretor", "rh"].includes(role) }
+        : { view: role === "admin" || item?.defaultView === "all", edit: role === "admin" && !!item && (item.to.startsWith(`${GOLD_ROOT}/`) || isCommercialPath(item.to)) && item.viewOnly !== true };
     }
     map[role] = perms;
   }

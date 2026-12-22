@@ -1,4 +1,6 @@
-import { sqliteTable, sqliteTableCreator, text, integer, real, blob, index, uniqueIndex, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
+import { OPERATORS, EXTERNAL_OPERATORS } from "../../shared/operators";
+import { sqliteTable, sqliteTableCreator, text, integer, real, blob, foreignKey, index, uniqueIndex, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
+import { COMMERCIAL_BRANDS, COMMERCIAL_STATUSES } from "../../shared/commercial-areas";
 import { user } from "./auth-schema";
 
 export * from "./auth-schema";
@@ -41,6 +43,7 @@ export const positions = sqliteTable("positions", {
 });
 
 export const employees = sqliteTable("employees", {
+  operator: text("operator", { enum: OPERATORS }).notNull().default("iberdrola"),
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
   email: text("email").notNull(),
@@ -76,7 +79,13 @@ export const employees = sqliteTable("employees", {
   /** Funcionário D2D Consulting: quando falso, as vendas dele não entram no Centro de Custos. */
   d2dConsulting: integer("d2d_consulting", { mode: "boolean" }).notNull().default(true),
   createdAt: createdAt(),
-});
+}, (t) => [index("idx_employees_operator_name").on(t.operator, t.name)]);
+
+export const operatorUserEmployees = sqliteTable("operator_user_employees", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  operator: text("operator", { enum: EXTERNAL_OPERATORS }).notNull(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id, { onDelete: "cascade" }),
+}, (t) => [uniqueIndex("idx_operator_user_employee").on(t.userId, t.operator), uniqueIndex("idx_operator_employee_account").on(t.employeeId)]);
 
 export const employeeDocuments = sqliteTable("employee_documents", {
   id: text("id").primaryKey().notNull(),
@@ -1126,3 +1135,27 @@ export const goldLeadFiles = sqliteTable("gold_lead_files", {
   documentId: integer("document_id").primaryKey().references(() => goldLeadDocuments.id, { onDelete: "cascade" }),
   content: blob("content", { mode: "buffer" }).notNull(),
 });
+
+/** CRM comercial de telecomunicações e segurança. A chave composta impede cruzar marcas. */
+export const commercialClients = sqliteTable("commercial_clients", {
+  id: text("id").primaryKey().notNull(),
+  brand: text("brand", { enum: COMMERCIAL_BRANDS }).notNull(),
+  ownerId: integer("owner_id").notNull().references(() => employees.id),
+  name: text("name").notNull(),
+  phone: text("phone").notNull().default(""),
+}, (t) => [uniqueIndex("commercial_clients_brand_id").on(t.brand, t.id), index("commercial_clients_owner").on(t.brand, t.ownerId)]);
+
+export const commercialSales = sqliteTable("commercial_sales", {
+  id: text("id").primaryKey().notNull(),
+  brand: text("brand", { enum: COMMERCIAL_BRANDS }).notNull(),
+  clientId: text("client_id").notNull(),
+  sellerId: integer("seller_id").notNull().references(() => employees.id),
+  date: text("date").notNull(),
+  product: text("product").notNull(),
+  status: text("status", { enum: COMMERCIAL_STATUSES }).notNull(),
+}, (t) => [
+  foreignKey({ columns: [t.brand, t.clientId], foreignColumns: [commercialClients.brand, commercialClients.id] }),
+  index("commercial_sales_brand_date").on(t.brand, t.date),
+  index("commercial_sales_seller").on(t.brand, t.sellerId, t.date),
+  index("commercial_sales_client").on(t.brand, t.clientId),
+]);

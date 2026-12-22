@@ -1,3 +1,4 @@
+import { assertOperatorEmployee, iberdrolaStaff, isOperatorDirector, operatorEmployeeId } from "../shared/operator-staff";
 import { z } from "zod";
 import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
@@ -146,8 +147,9 @@ const importRow = z.object({
 
 const contractKey = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, "").toUpperCase() : "");
 
-type Ctx = { role: string; employeeId: number | null };
+type Ctx = { role: string; employeeId: number | null; goldScoped?: boolean };
 function scopeSeller(ctx: Ctx) {
+  if (ctx.goldScoped) return isOperatorDirector(ctx.role) ? null : ctx.employeeId ?? -1;
   if (ctx.role === "vendedor") {
     if (!ctx.employeeId) throw new ORPCError("FORBIDDEN", { message: "A sua conta ainda não está associada a um vendedor. Peça ao administrador." });
     return ctx.employeeId;
@@ -157,6 +159,7 @@ function scopeSeller(ctx: Ctx) {
 
 /** Chefe de equipa: as vendas/clientes dele próprio e dos membros das equipas que chefia. */
 async function scopeSellerIds(ctx: Ctx) {
+  if (ctx.goldScoped) return null;
   if (ctx.role === "chefe") {
     if (!ctx.employeeId) return [];
     const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Lisbon" });
@@ -187,7 +190,7 @@ export async function salesOwnerScope(ctx: Ctx, column: typeof salesTbl.sellerId
  */
 async function assertActiveEmployee(id: number | null) {
   if (id == null) return;
-  const [e] = await db.select({ status: employees.status, name: employees.name }).from(employees).where(eq(employees.id, id));
+  const [e] = await db.select({ status: employees.status, name: employees.name }).from(employees).where(and(iberdrolaStaff, eq(employees.id, id)));
   if (!e) throw new ORPCError("BAD_REQUEST", { message: "Vendedor nao encontrado." });
   if (e.status !== "ativo") {
     throw new ORPCError("BAD_REQUEST", {
@@ -198,7 +201,10 @@ async function assertActiveEmployee(id: number | null) {
 
 async function resolveOwner(ctx: Ctx, ownerId: number | null | undefined) {
   const own = scopeSeller(ctx);
-  if (own) return own;
+  if (own) {
+    await assertActiveEmployee(own);
+    return own;
+  }
   if (!ownerId) return null;
   await assertActiveEmployee(ownerId);
   return ownerId;
@@ -209,25 +215,26 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
   const supplier = gold ? "Gold Energy" : SUPPLIER;
   const modes = { clientes: "/clientes", vendas: "/vendas", "clientes-a-tratar": "/clientes-a-tratar", metas: "/metas" } as const;
   type SalesModule = keyof typeof modes;
-  const view = (key: SalesModule) => requireView(gold ? goldModule(modes[key]) : key);
+  const operator = gold ? "goldenergy" : "iberdrola";
+  const view = (key: SalesModule) => requireView(gold ? goldModule(modes[key]) : key).use(async ({ context, next }) =>
+    next({ context: { goldScoped: gold, employeeId: gold ? await operatorEmployeeId(context.user.id, "goldenergy") : context.employeeId } }));
   const edit = (key: SalesModule) => {
-    if (!gold) return requireEdit(key);
-    const module = goldModule(modes[key]);
-    return requireEdit(module).use(({ context, next }) => {
-      if (!context.permissions[module]?.view) throw new ORPCError("FORBIDDEN");
-      if (["chefe", "vendedor"].includes(context.role) && !context.employeeId) throw new ORPCError("FORBIDDEN");
-      return next();
+    const module = gold ? goldModule(modes[key]) : key;
+    return requireEdit(module).use(async ({ context, next }) => {
+      if (gold && !context.permissions[module]?.view) throw new ORPCError("FORBIDDEN");
+      const employeeId = gold ? await operatorEmployeeId(context.user.id, "goldenergy") : context.employeeId;
+      if (gold && !isOperatorDirector(context.role) && !employeeId) throw new ORPCError("FORBIDDEN", { message: "Associe a conta a uma ficha ativa da Gold Energy." });
+      return next({ context: { goldScoped: gold, employeeId } });
     });
   };
   const resolveCrmOwner = async (ctx: Ctx, ownerId: number | null | undefined) => {
-    const owner = await resolveOwner(ctx, ownerId);
-    const team = gold ? await scopeSellerIds(ctx) : null;
-    if (team) {
-      const assigned = owner ?? ctx.employeeId;
-      if (!assigned || !team.includes(assigned)) throw new ORPCError("FORBIDDEN");
-      return assigned;
-    }
-    return owner;
+    if (!gold) return resolveOwner(ctx, ownerId);
+    const own = scopeSeller(ctx);
+    if (own && ownerId != null && ownerId !== own) throw new ORPCError("FORBIDDEN");
+    const assigned = own ?? ownerId;
+    if (!assigned) throw new ORPCError("BAD_REQUEST", { message: "Escolha um funcionário da Gold Energy." });
+    await assertOperatorEmployee("goldenergy", assigned, true);
+    return assigned;
   };
   const goldScope = async (ctx: Ctx, column: typeof salesTbl.sellerId | typeof clients.ownerId | typeof employees.id) =>
     gold ? salesOwnerScope(ctx, column) : undefined;
@@ -284,11 +291,14 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
     if (dup && dup.id !== exceptId) throw new ORPCError("BAD_REQUEST", { message: `Já existe um cliente com o NIF ${nif}: ${dup.name}.` });
   }
 
+  const salePrefix = gold ? "GE" : "IB";
+  const formatNumber = (year: string, n: number) => `${salePrefix}-${year}-${String(n).padStart(4, "0")}`;
   async function nextNumber(date: string) {
     const year = date.slice(0, 4);
-    const rows = await db.select({ number: salesTbl.number }).from(salesTbl).where(like(salesTbl.number, `${gold ? "GE" : "VD"}-${year}-%`));
+    const rows = await db.select({ number: salesTbl.number }).from(salesTbl)
+      .where(or(like(salesTbl.number, `${salePrefix}-${year}-%`), gold ? undefined : like(salesTbl.number, `VD-${year}-%`)));
     const max = rows.reduce((m, r) => Math.max(m, Number(r.number.split("-")[2]) || 0), 0);
-    return `${gold ? "GE" : "VD"}-${year}-${String(max + 1).padStart(4, "0")}`;
+    return formatNumber(year, max + 1);
   }
 
   /** Data de hoje em Lisboa (YYYY-MM-DD). */
@@ -362,9 +372,8 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
     if (!existing) existing = (await db.select().from(clients).where(eq(clients.nif, core.nif)))[0];
     if (existing) {
       const own = scopeSeller(ctx);
-      const team = gold ? await scopeSellerIds(ctx) : null;
-      if ((own && existing.ownerId && existing.ownerId !== own) || (team && existing.ownerId != null && !team.includes(existing.ownerId))) {
-        throw new ORPCError("FORBIDDEN", { message: `O cliente com o NIF ${core.nif} pertence a outro gestor.` });
+      if (own && (gold || existing.ownerId) && existing.ownerId !== own) {
+        throw new ORPCError("FORBIDDEN", { message: "Não tem acesso a este cliente." });
       }
       if (existing.nif !== core.nif) await assertNifFree(core.nif, existing.id);
       await db
@@ -418,7 +427,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
         const [c] = await db.select().from(clients).where(await clientWhere(context, input.id));
         if (!c || (own && c.ownerId !== own)) throw new ORPCError("NOT_FOUND", { message: "Cliente não encontrado." });
         await assertNifFree(input.nif, input.id);
-        const ownerId = own ? c.ownerId : await resolveCrmOwner(context, input.ownerId);
+        const ownerId = await resolveCrmOwner(context, input.ownerId);
         await db
           .update(clients)
           .set({ name: input.name, phone: input.phone, nif: input.nif, type: clientTypeFromNif(input.nif), ownerId })
@@ -488,7 +497,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
         const where = gold ? await saleWhere(context, input.id) : own ? and(eq(salesTbl.id, input.id), eq(salesTbl.sellerId, own)) : eq(salesTbl.id, input.id);
         const [existing] = await db.select().from(salesTbl).where(where);
         if (!existing) throw new ORPCError("NOT_FOUND", { message: "Venda não encontrada" });
-        const ownerId = own ?? (await resolveCrmOwner(context, input.ownerId));
+        const ownerId = await resolveCrmOwner(context, input.ownerId);
         const { core, details, status, date } = splitSaleForm(input.service, input.details, await saleFormWithCustom(input.service));
         // Os dados principais do cliente editados na venda atualizam a ficha do cliente.
         const [c] = await db.select().from(clients).where(eq(clients.id, existing.clientId));
@@ -596,7 +605,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
        */
       importMany: edit("vendas").input(z.object({ rows: z.array(importRow).min(1).max(200) })).handler(async ({ input, context }) => {
         if (gold && context.role !== "admin") throw new ORPCError("FORBIDDEN");
-        const activeSellers = await db.select({ id: employees.id, name: employees.name }).from(employees).where(eq(employees.status, "ativo"));
+        const activeSellers = await db.select({ id: employees.id, name: employees.name }).from(employees).where(and(eq(employees.operator, operator), eq(employees.status, "ativo")));
         const counters = new Map<string, number>();
         const today = todayLisbon();
         const results: { row: number; ok: boolean; error?: string; number?: string; newClient?: boolean; updated?: boolean }[] = [];
@@ -620,7 +629,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
             const clientId = found?.id ?? (await db.insert(clients).values({ ...core, type: clientTypeFromNif(core.nif), ownerId: r.sellerId }).returning())[0].id;
 
             if (existing) {
-              const sellerId = r.sellerDefault && existing.sellerId ? existing.sellerId : r.sellerId;
+              const sellerId = r.sellerDefault && activeSellers.some((s) => s.id === existing.sellerId) ? existing.sellerId : r.sellerId;
               await db.update(salesTbl).set({ clientId, sellerId, date, status, service, details }).where(eq(salesTbl.id, existing.id));
               const changedOn = r.statusDate ?? today;
               if (status !== existing.status) await db.insert(saleStatusHistory).values({ saleId: existing.id, energy: "luz", status, changedOn, changedBy: context.user.id });
@@ -636,7 +645,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
             if (!counters.has(year)) counters.set(year, Number((await nextNumber(date)).split("-")[2]) - 1);
             const n = (counters.get(year) ?? 0) + 1;
             counters.set(year, n);
-            const number = `${gold ? "GE" : "VD"}-${year}-${String(n).padStart(4, "0")}`;
+            const number = formatNumber(year, n);
             const [row] = await db
               .insert(salesTbl)
               .values({ clientId, sellerId: r.sellerId, date, status, supplier, service, details, total: 0, number })
@@ -968,7 +977,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
         const sellers = await db
           .select()
           .from(employees)
-          .where(gold ? await goldScope(context, employees.id) : own ? eq(employees.id, own) : undefined)
+          .where(and(eq(employees.operator, operator), gold ? await goldScope(context, employees.id) : own ? eq(employees.id, own) : undefined))
           .orderBy(employees.name)
           .then((rows) => (own ? rows : rows.filter((e) => activeInMonth(e, input.month))));
         const targets = await db.select().from(salesTargets).where(eq(salesTargets.month, input.month));
@@ -999,6 +1008,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
         .input(z.object({ sellerId: z.number(), month: z.string(), target: z.number().min(0), commissionRate: z.number().min(0).max(100) }))
         .handler(async ({ input, context }) => {
           if (gold && await goldScope(context, employees.id) && !(await db.select({ id: employees.id }).from(employees).where(and(eq(employees.id, input.sellerId), await goldScope(context, employees.id))))[0]) throw new ORPCError("FORBIDDEN");
+          await assertOperatorEmployee(operator, input.sellerId);
           const [existing] = await db
             .select()
             .from(salesTargets)

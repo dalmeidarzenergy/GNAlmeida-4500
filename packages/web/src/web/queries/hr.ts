@@ -13,8 +13,8 @@ function useInvalidateHr() {
 export const useDepartments = () => useQuery(orpc.hr.departments.list.queryOptions());
 export const usePositions = () => useQuery(orpc.hr.positions.list.queryOptions());
 export const useEmployees = () => useQuery(orpc.hr.employees.list.queryOptions());
-export const useEmployeeOptions = () => useQuery(orpc.hr.employees.options.queryOptions({ staleTime: 30_000 }));
-export const useTeams = () => useQuery(orpc.hr.teams.list.queryOptions());
+export const useEmployeeOptions = (enabled = true) => useQuery(orpc.hr.employees.options.queryOptions({ enabled, staleTime: 30_000 }));
+export const useTeams = (enabled = true) => useQuery(orpc.hr.teams.list.queryOptions({ enabled }));
 export function useSaveTeam() {
   const inv = useInvalidateHr();
   const c = useMutation(orpc.hr.teams.create.mutationOptions({ onSuccess: inv }));

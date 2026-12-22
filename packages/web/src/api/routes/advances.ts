@@ -1,3 +1,4 @@
+import { iberdrolaStaff } from "../shared/operator-staff";
 import { z } from "zod";
 import { asc, desc, eq, and, sql } from "drizzle-orm";
 import { requireView, requireEdit } from "../middleware/auth";
@@ -112,7 +113,7 @@ export const advancesRoute = {
   create: requireEdit("adiantamentos")
     .input(advanceInput)
     .handler(async ({ input, context }) => {
-      const [emp] = await db.select({ id: employees.id }).from(employees).where(eq(employees.id, input.employeeId));
+      const [emp] = await db.select({ id: employees.id }).from(employees).where(and(iberdrolaStaff, eq(employees.id, input.employeeId)));
       if (!emp) return { ok: false as const, reason: "employee_not_found" as const };
       const [row] = await db
         .insert(advances)

@@ -1,3 +1,4 @@
+import { useGoldEmployeeId } from "../queries/operator-staff";
 import { goldModule } from "../../shared/navigation";
 import { useEnergyPath, useGoldEnergy } from "../lib/energy-area";
 import { useState } from "react";
@@ -32,6 +33,7 @@ export default function Dashboard() {
   const gold = useGoldEnergy();
   const energyPath = useEnergyPath();
   const me = useMe();
+  const goldEmployeeId = useGoldEmployeeId(gold);
   const { data } = useCrmAppearance(!gold);
   const appearance = !gold ? data?.appearance : undefined;
   const [selMonth, setSelMonth] = useState(thisMonth());
@@ -60,7 +62,7 @@ export default function Dashboard() {
     );
   }
   const { sales, hr, month } = q.data;
-  const unlinked = me.data?.role === "vendedor" && !me.data.employeeId;
+  const unlinked = me.data?.role === "vendedor" && !(gold ? goldEmployeeId : me.data.employeeId);
   const allMonths = !selMonth;
   const aggLabel = aggMonths === "0" ? "Todos os meses" : `${aggMonths} meses`;
 

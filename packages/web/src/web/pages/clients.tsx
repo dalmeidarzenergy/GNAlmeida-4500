@@ -5,7 +5,7 @@ import { Plus, Pencil, Trash2, FileSpreadsheet } from "lucide-react";
 import { Link } from "wouter";
 import { useClients, useRemoveClient, useRemoveClients, useSaveClient } from "../queries/sales";
 import { ConfirmDeleteModal, RowBox, SelectAllBox, SelectionBar, useSelection } from "../components/bulk-select";
-import { useEmployeeOptions } from "../queries/hr";
+import { useEnergyStaff, useGoldEmployeeId } from "../queries/operator-staff";
 import { useMe } from "../queries/me";
 import { PageHeader, Avatar, Modal, Field, SubmitRow, SearchBox, Empty, TableSkeleton, Tabs, ConfirmDelete, Pagination } from "../components/ui/kit";
 import { errMsg, fmtDate } from "../lib/format";
@@ -16,22 +16,25 @@ import { TeamFilter, useTeamIds } from "../components/team-filter";
 
 type Client = NonNullable<ReturnType<typeof useClients>["data"]>[number];
 
-function ClientForm({ initial, onClose, isAdmin }: { initial: Client | null; onClose: () => void; isAdmin: boolean }) {
-  const emps = useEmployeeOptions();
+function ClientForm({ initial, onClose, isAdmin, canAssign }: { initial: Client | null; onClose: () => void; isAdmin: boolean; canAssign: boolean }) {
+  const gold = useGoldEnergy();
+  const emps = useEnergyStaff();
   const save = useSaveClient();
   const remove = useRemoveClient();
   const [f, setF] = useState({ name: initial?.name ?? "", phone: initial?.phone ?? "", nif: initial?.nif ?? "", ownerId: initial?.ownerId ?? (null as number | null) });
   const [error, setError] = useState<string | null>(null);
-  const managers = (emps.data ?? []).filter((x) => x.status !== "inativo" || x.id === initial?.ownerId);
+  const managers = (emps.data ?? []).filter((x) => gold ? x.status === "ativo" : x.status !== "inativo" || x.id === initial?.ownerId);
+  const ownerId = gold && !managers.some((row) => row.id === f.ownerId) ? null : f.ownerId;
   return (
     <form onSubmit={async (e) => {
       e.preventDefault();
       setError(null);
       if (!/^\d{9}$/.test(f.nif)) return setError("O NIF tem de ter 9 dígitos.");
-      if (isAdmin && !f.ownerId) return setError("Atribua o gestor do cliente.");
+      if (canAssign && !ownerId) return setError("Atribua o gestor do cliente.");
       try {
-        if (initial) await save.update.mutateAsync({ ...f, id: initial.id });
-        else await save.create.mutateAsync(f);
+        const values = { ...f, ownerId: gold && !canAssign ? undefined : ownerId };
+        if (initial) await save.update.mutateAsync({ ...values, id: initial.id });
+        else await save.create.mutateAsync(values);
         onClose();
       } catch (err) { setError(errMsg(err)); }
     }}>
@@ -42,9 +45,9 @@ function ClientForm({ initial, onClose, isAdmin }: { initial: Client | null; onC
           <input aria-label="NIF" className="input num" inputMode="numeric" pattern="\d{9}" title="9 dígitos" value={f.nif} onChange={(e) => setF({ ...f, nif: e.target.value.replace(/\D/g, "").slice(0, 9) })} required />
           <p className="mt-1 text-[11px] text-ink-3">{f.nif.length === 9 ? (clientTypeFromNif(f.nif) === "empresa" ? "Empresa" : "Particular") : "9 dígitos"}</p>
         </Field>
-        {isAdmin ? (
+        {canAssign ? (
           <Field label="Gestor *" className="sm:col-span-2">
-            <select aria-label="Gestor" className="input" value={f.ownerId ?? ""} required onChange={(e) => setF({ ...f, ownerId: e.target.value ? Number(e.target.value) : null })}>
+            <select aria-label="Gestor" className="input" value={ownerId ?? ""} required onChange={(e) => setF({ ...f, ownerId: e.target.value ? Number(e.target.value) : null })}>
               <option value="">Selecione o gestor…</option>
               {managers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
@@ -68,6 +71,8 @@ export default function ClientsPage() {
   const gold = useGoldEnergy();
   const me = useMe();
   const clients = useClients();
+  const goldEmployeeId = useGoldEmployeeId(gold);
+  const employeeId = gold ? goldEmployeeId : me.data?.employeeId;
   const isAdmin = me.data?.role === "admin";
   const write = gold ? !!me.data?.permissions[goldModule("/clientes")]?.edit : me.data?.role === "admin" || me.data?.role === "rh";
   const [q, setQ] = useState("");
@@ -84,9 +89,9 @@ export default function ClientsPage() {
       .filter((c) => !month || (c.saleMonths ?? "").split(",").includes(month) || new Date(c.createdAt).toISOString().startsWith(month))
       .filter((c) => emp == null || c.ownerId === emp || (c.saleSellers ?? "").split(",").includes(String(emp)))
       .filter((c) => teamIds == null || (c.ownerId != null && teamIds.includes(c.ownerId)) || (c.saleSellers ?? "").split(",").some((x) => teamIds.includes(Number(x))))
-      .filter((c) => (type === "todos" ? true : type === "meus" ? c.ownerId === me.data?.employeeId : clientTypeFromNif(c.nif) === type))
+      .filter((c) => (type === "todos" ? true : type === "meus" ? c.ownerId === employeeId : clientTypeFromNif(c.nif) === type))
       .filter((c) => !s || c.name.toLowerCase().includes(s) || (c.nif ?? "").includes(s) || (c.phone ?? "").replace(/\s/g, "").includes(s.replace(/\s/g, "")));
-  }, [clients.data, q, type, me.data, month, emp, teamIds]);
+  }, [clients.data, q, type, employeeId, month, emp, teamIds]);
   useEffect(() => setPage(1), [q, type, month, emp, team]);
   const paged = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const listIds = useMemo(() => paged.map((c) => c.id), [paged]);
@@ -107,7 +112,7 @@ export default function ClientsPage() {
           { key: "todos", label: "Todos", count: clients.data?.length },
           { key: "empresa", label: "Empresas", count: count("empresa") },
           { key: "particular", label: "Particulares", count: count("particular") },
-          ...(me.data?.employeeId ? [{ key: "meus" as const, label: "Os meus" }] : []),
+          ...(employeeId ? [{ key: "meus" as const, label: "Os meus" }] : []),
         ]} />
         <div className="ml-auto flex flex-wrap gap-2">
           {isAdmin && <TeamFilter value={team} onChange={setTeam} month={month || undefined} />}
@@ -182,7 +187,7 @@ export default function ClientsPage() {
         )}
       </ConfirmDeleteModal>
       <Modal open={edit !== null} onClose={() => setEdit(null)} title={edit === "new" ? "Novo cliente" : "Editar cliente"}>
-        {edit !== null && write && <ClientForm initial={edit === "new" ? null : edit} onClose={() => setEdit(null)} isAdmin={isAdmin} />}
+        {edit !== null && write && <ClientForm initial={edit === "new" ? null : edit} onClose={() => setEdit(null)} isAdmin={isAdmin} canAssign={isAdmin || (gold && me.data?.role === "diretor")} />}
       </Modal>
     </div>
   );

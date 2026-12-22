@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Loader2, Check, Plus, CalendarCog, Trash2, KeyRound, Pencil, Camera } from "lucide-react";
+import { Loader2, Check, Plus, CalendarCog, Trash2, KeyRound, Pencil, Camera, Link2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useUpdateUser, useEditPersonal, useUsers, useMe } from "../queries/me";
 import { useEmployeeOptions, useTeams } from "../queries/hr";
@@ -9,6 +9,9 @@ import { ROLE_LABEL } from "../lib/labels";
 import { fmtDate } from "../lib/format";
 import { defaultsForRole, type Permissions } from "../../api/permissions";
 import { PermissionsEditor } from "../components/permissions-editor";
+
+import { EXTERNAL_OPERATORS, OPERATOR_LABELS, type ExternalOperator } from "../../shared/operators";
+import { useOperatorAccount, useLinkOperatorStaff } from "../queries/operator-staff";
 
 type U = NonNullable<ReturnType<typeof useUsers>["data"]>[number];
 type Role = "admin" | "diretor" | "rh" | "backoffice" | "coordenador" | "chefe" | "vendedor";
@@ -35,6 +38,7 @@ function UserRow({ u, isSelf, canEdit, canEditData, canAssign }: { u: U; isSelf:
   const [saved, setSaved] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [permOpen, setPermOpen] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const disabled = isSelf || !canEdit;
   const isAssignable = role === "backoffice" || role === "rh";
@@ -73,6 +77,11 @@ function UserRow({ u, isSelf, canEdit, canEditData, canAssign }: { u: U; isSelf:
               <KeyRound size={15} />
             </button>
           )}
+          {canEdit && (
+            <button className="btn btn-ghost h-9 px-2.5" title="Fichas por operador" aria-label="Fichas por operador" onClick={() => setLinksOpen(true)}>
+              <Link2 size={15} />
+            </button>
+          )}
           {canAssign && isAssignable && (
             <button className="btn btn-ghost h-9 px-2.5" title="Calendários atribuídos" onClick={() => setAssignOpen(true)}>
               <CalendarCog size={15} />
@@ -100,6 +109,7 @@ function UserRow({ u, isSelf, canEdit, canEditData, canAssign }: { u: U; isSelf:
         {err && <div className="mt-1 text-right text-[12px] text-danger">{err}</div>}
         {assignOpen && <AssignModal userId={u.id} userName={u.name ?? u.email ?? ""} onClose={() => setAssignOpen(false)} />}
         {permOpen && <PermissionModal u={u} onClose={() => setPermOpen(false)} />}
+        {linksOpen && <OperatorLinksModal u={u} onClose={() => setLinksOpen(false)} />}
         {editOpen && <EditPersonalModal u={u} onClose={() => setEditOpen(false)} />}
       </td>
     </tr>
@@ -244,6 +254,57 @@ function AssignModal({ userId, userName, onClose }: { userId: string; userName: 
   );
 }
 
+function OperatorLinksModal({ u, onClose }: { u: U; onClose: () => void }) {
+  const account = useOperatorAccount(u.id);
+  const link = useLinkOperatorStaff();
+  const [drafts, setDrafts] = useState<Partial<Record<ExternalOperator, number | null>>>({});
+  const [feedback, setFeedback] = useState<{ operator: ExternalOperator; text: string; error?: boolean }>();
+  return (
+    <Modal open onClose={onClose} title={`Fichas por operador · ${u.name ?? u.email}`}>
+      <p className="mb-4 text-[13px] text-ink-2">Associe a ficha de cada operador à mesma conta. Isto não dá acesso ao CRM: atribua-o em «Permissões por área».</p>
+      {account.isPending ? <Loader2 className="animate-spin" size={18} aria-label="A carregar" /> : account.isError ? (
+        <p role="alert" className="text-danger">{account.error.message}</p>
+      ) : EXTERNAL_OPERATORS.map((operator) => {
+        const original = account.data.links.find((row) => row.operator === operator)?.employeeId ?? null;
+        const value = operator in drafts ? drafts[operator] ?? null : original;
+        const staff = account.data.staff.filter((row) => row.operator === operator);
+        const active = staff.filter((row) => row.status === "ativo");
+        const inactive = staff.find((row) => row.id === original && row.status !== "ativo");
+        const label = OPERATOR_LABELS[operator];
+        return (
+          <form key={operator} className="mb-3" onSubmit={async (event) => {
+            event.preventDefault();
+            setFeedback(undefined);
+            try {
+              await link.mutateAsync({ userId: u.id, operator, employeeId: value });
+              setDrafts(({ [operator]: _, ...rest }) => rest);
+              setFeedback({ operator, text: "Guardado." });
+            } catch (error) {
+              setFeedback({ operator, text: error instanceof Error ? error.message : "Não foi possível guardar.", error: true });
+            }
+          }}>
+            <div className="flex items-end gap-2">
+              <Field label={label} className="min-w-0 flex-1">
+                <select aria-label={label} className="input" value={value ?? ""} disabled={link.isPending} onChange={(e) => {
+                  setFeedback(undefined);
+                  setDrafts({ ...drafts, [operator]: e.target.value ? Number(e.target.value) : null });
+                }}>
+                  <option value="">Sem ficha associada</option>
+                  {inactive && <option value={inactive.id} disabled>{inactive.name} ({inactive.status})</option>}
+                  {active.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+                </select>
+              </Field>
+              <button type="submit" className="btn btn-primary" disabled={value === original || link.isPending} aria-label={`Guardar ${label}`}>Guardar</button>
+            </div>
+            {!active.length && <p className="mt-1 text-[11.5px] text-ink-3">Sem fichas ativas no separador de RH deste operador.</p>}
+            {feedback?.operator === operator && <p role={feedback.error ? "alert" : "status"} className={`mt-1 text-[12px] ${feedback.error ? "text-danger" : "text-volt"}`}>{feedback.text}</p>}
+          </form>
+        );
+      })}
+    </Modal>
+  );
+}
+
 /** Edição das permissões por área de um utilizador existente. O perfil serve de ponto de partida. */
 function PermissionModal({ u, onClose }: { u: U; onClose: () => void }) {
   const qc = useQueryClient();
@@ -326,12 +387,13 @@ function CreateModal({ onClose, canCreatePrivileged }: { onClose: () => void; ca
             {roles.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </Field>
-        <Field label={`Ficha de funcionário${role === "chefe" || role === "vendedor" ? " (obrigatória)" : ""}`}>
-          <select className="input" value={emp} onChange={(e) => setEmp(e.target.value ? Number(e.target.value) : "")}>
+        <Field label={`Ficha IBERDROLA${!canCreatePrivileged && (role === "chefe" || role === "vendedor") ? " (obrigatória)" : ""}`}>
+          <select className="input" value={emp} required={!canCreatePrivileged && (role === "chefe" || role === "vendedor")} onChange={(e) => setEmp(e.target.value ? Number(e.target.value) : "")}>
             <option value="">Sem ficha associada</option>
             {emps.data?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
         </Field>
+        {canCreatePrivileged && <p className="text-[12px] text-ink-3">Para outros operadores, associe as fichas em «Fichas por operador» depois de criar a conta.</p>}
         <div className="flex max-h-[40vh] flex-col overflow-y-auto rounded-[10px] border border-line p-3">
           <PermissionsEditor value={perms} onChange={setPerms} />
         </div>
@@ -349,7 +411,7 @@ export default function UsersPage() {
   const users = useUsers();
   const me = useMe();
   const [createOpen, setCreateOpen] = useState(false);
-  const canEdit = me.data?.role === "admin" || me.data?.role === "diretor";
+  const canEdit = (me.data?.role === "admin" || me.data?.role === "diretor") && me.data.permissions.utilizadores?.edit === true;
   const canCreate = canEdit || me.data?.role === "backoffice";
   const canEditData = canEdit || me.data?.role === "backoffice";
   return (
@@ -366,7 +428,7 @@ export default function UsersPage() {
         {users.isLoading ? <TableSkeleton cols={4} /> : !users.data?.length ? <Empty title="Sem utilizadores" /> : (
           <div className="overflow-x-auto">
             <table className="tbl">
-              <thead><tr><th>Utilizador</th><th>Registo</th><th>Perfil</th><th>Ficha de funcionário</th><th aria-label="Ações" /></tr></thead>
+              <thead><tr><th>Utilizador</th><th>Registo</th><th>Perfil</th><th>Ficha IBERDROLA</th><th aria-label="Ações" /></tr></thead>
               <tbody>{users.data.map((u) => <UserRow key={u.id} u={u} isSelf={u.id === me.data?.id} canEdit={canEdit} canEditData={canEditData} canAssign={canEdit} />)}</tbody>
             </table>
           </div>

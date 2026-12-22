@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { useEmployeeOptions } from "../queries/hr";
+import { useEnergyStaff } from "../queries/operator-staff";
 import { thisMonth } from "../lib/format";
 import { activeInMonth } from "../../api/shared/hierarchy";
 
@@ -8,7 +8,7 @@ import { activeInMonth } from "../../api/shared/hierarchy";
  * Sem mês ("todos os meses"), lista os ativos hoje e, à parte, os inativos.
  */
 export function useEmployeesActiveIn(month: string) {
-  const emps = useEmployeeOptions();
+  const emps = useEnergyStaff();
   return useMemo(() => {
     const list = emps.data ?? [];
     const m = month || thisMonth();

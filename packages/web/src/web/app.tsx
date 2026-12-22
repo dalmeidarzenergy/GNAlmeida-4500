@@ -1,13 +1,17 @@
+import { EXTERNAL_OPERATORS, employeePath } from "../shared/operators";
 import { Suspense, lazy } from "react";
 import { Route, Switch } from "wouter";
 import { Provider } from "./components/provider";
 import { Protected } from "./components/protected";
 import SignInPage from "./pages/sign-in";
 import Dashboard from "./pages/index";
-import { GOLD_ROOT, goldPath, isGoldMirrorPath, TELECOM_PROVIDERS } from "../shared/navigation";
-import { EnergyIberdrolaPage, ProsegurPage, SecurityPage, TelecomProviderPage } from "./pages/business-areas";
+import { GOLD_ROOT, goldPath, isGoldMirrorPath } from "../shared/navigation";
+import { COMMERCIAL_BRANDS, COMMERCIAL_TAB_IDS, commercialPath } from "../shared/commercial-areas";
+import { EnergyIberdrolaPage, SecurityPage } from "./pages/business-areas";
 
 /** Páginas carregadas só quando abertas (code-splitting), para o bundle inicial ficar leve. */
+const CommercialAreaPage = lazy(() => import("./pages/commercial-area"));
+const OperatorEmployeesPage = lazy(() => import("./pages/operator-employees").then((m) => ({ default: m.OperatorEmployeesPage })));
 const EmployeesPage = lazy(() => import("./pages/employees"));
 const DepartmentsPage = lazy(() => import("./pages/departments"));
 const TeamsPage = lazy(() => import("./pages/teams"));
@@ -57,8 +61,6 @@ const GestaoTerritoriosPage = lazy(() => import("./pages/gestao-territorios"));
 
 const routes: [string, React.ComponentType][] = [
   ["/energia/iberdrola", EnergyIberdrolaPage],
-  ...TELECOM_PROVIDERS.map(({ to, label }): [string, React.ComponentType] => [to, () => <TelecomProviderPage title={label} />]),
-  ["/seguranca/prosegur", ProsegurPage],
   ["/seguranca", SecurityPage],
   ["/agenda", AgendaPage],
   ["/funcionarios", EmployeesPage],
@@ -119,6 +121,11 @@ function App() {
     <Provider>
       <Switch>
         <Route path="/entrar" component={SignInPage} />
+        {COMMERCIAL_BRANDS.flatMap((brand) => COMMERCIAL_TAB_IDS.map((tab) => {
+          const path = commercialPath(brand, tab);
+          return <Route key={path} path={path}><Protected><Suspense fallback={null}><CommercialAreaPage key={path} brand={brand} tab={tab} /></Suspense></Protected></Route>;
+        }))}
+        {EXTERNAL_OPERATORS.map((operator) => <Route key={operator} path={employeePath(operator)}><Protected><Suspense fallback={null}><OperatorEmployeesPage key={operator} operator={operator} /></Suspense></Protected></Route>)}
         {[...goldRoutes, ...routes].map(([path, C]) => (
           <Route key={path} path={path}>
             <Protected>
@@ -133,6 +140,7 @@ function App() {
             <p role="alert">Página Gold Energy não encontrada.</p>
           </Protected>
         </Route>
+        {COMMERCIAL_BRANDS.map((brand) => <Route key={brand} path={`${commercialPath(brand, "painel")}/*?`}><Protected><p role="alert">Página não encontrada.</p></Protected></Route>)}
         <Route>
           <Protected permissionPath="/">
             <Dashboard />

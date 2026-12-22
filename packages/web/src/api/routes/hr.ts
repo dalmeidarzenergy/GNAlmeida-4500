@@ -1,3 +1,4 @@
+import { assertOperatorEmployee, iberdrolaStaff } from "../shared/operator-staff";
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
@@ -99,7 +100,7 @@ async function validateTeam(input: z.infer<typeof teamInput>) {
     .select({ name: employees.name, status: employees.status, positionTitle: positions.title })
     .from(employees)
     .leftJoin(positions, eq(positions.id, employees.positionId))
-    .where(eq(employees.id, input.leaderId));
+    .where(and(iberdrolaStaff, eq(employees.id, input.leaderId)));
   if (!leader) throw new ORPCError("BAD_REQUEST", { message: "Chefe de equipa não encontrado." });
   if (leader.status === "inativo") throw new ORPCError("BAD_REQUEST", { message: `${leader.name} está inativo e não pode ser chefe de equipa.` });
   if (!canManage(leader.positionTitle)) {
@@ -107,7 +108,7 @@ async function validateTeam(input: z.infer<typeof teamInput>) {
   }
   const memberIds = [...new Set(input.memberIds)].filter((id) => id !== input.leaderId);
   if (memberIds.length) {
-    const found = await db.select({ id: employees.id }).from(employees).where(inArray(employees.id, memberIds));
+    const found = await db.select({ id: employees.id }).from(employees).where(and(iberdrolaStaff, inArray(employees.id, memberIds)));
     if (found.length !== memberIds.length) throw new ORPCError("BAD_REQUEST", { message: "Há membros que não existem." });
   }
   return memberIds;
@@ -183,7 +184,7 @@ async function validateManager(id: number | null, managerId: number | null, posi
   const all = await db
     .select({ id: employees.id, name: employees.name, managerId: employees.managerId, positionTitle: positions.title })
     .from(employees)
-    .leftJoin(positions, eq(positions.id, employees.positionId));
+    .leftJoin(positions, eq(positions.id, employees.positionId)).where(iberdrolaStaff);
   const others = all.filter((e) => e.id !== id);
   if (id != null && positionId != null) {
     const [pos] = await db.select({ title: positions.title }).from(positions).where(eq(positions.id, positionId));
@@ -240,8 +241,8 @@ export const hr = {
           name: departments.name,
           description: departments.description,
           color: departments.color,
-          headcount: sql<number>`(select count(*) from employees e where e.department_id = "departments"."id" and e.status != 'inativo')`,
-          payroll: sql<number>`(select coalesce(sum(e.salary),0) from employees e where e.department_id = "departments"."id" and e.status != 'inativo')`,
+          headcount: sql<number>`(select count(*) from employees e where e.operator = 'iberdrola' and e.department_id = "departments"."id" and e.status != 'inativo')`,
+          payroll: sql<number>`(select coalesce(sum(e.salary),0) from employees e where e.operator = 'iberdrola' and e.department_id = "departments"."id" and e.status != 'inativo')`,
         })
         .from(departments)
         .orderBy(departments.name);
@@ -271,7 +272,7 @@ export const hr = {
           bondTypes: positions.bondTypes,
           departmentId: positions.departmentId,
           departmentName: departments.name,
-          headcount: sql<number>`(select count(*) from employees e where e.position_id = ${positions.id} and e.status != 'inativo')`,
+          headcount: sql<number>`(select count(*) from employees e where e.operator = 'iberdrola' and e.position_id = ${positions.id} and e.status != 'inativo')`,
         })
         .from(positions)
         .leftJoin(departments, eq(departments.id, positions.departmentId))
@@ -287,7 +288,7 @@ export const hr = {
         const [{ n }] = await db
           .select({ n: sql<number>`count(*)` })
           .from(employees)
-          .where(sql`${employees.positionId} = ${id} and exists (select 1 from employees r where r.manager_id = "employees"."id")`);
+          .where(and(iberdrolaStaff, sql`${employees.positionId} = ${id} and exists (select 1 from employees r where r.manager_id = "employees"."id")`));
         if (Number(n) > 0) {
           throw new ORPCError("BAD_REQUEST", { message: `Há funcionários com este cargo que são responsáveis de outros. O cargo ${data.title} não pode ter subordinados.` });
         }
@@ -337,7 +338,7 @@ export const hr = {
         .from(employees)
         .leftJoin(departments, eq(departments.id, employees.departmentId))
         .leftJoin(positions, eq(positions.id, employees.positionId))
-        .where(scope ? inArray(employees.id, scope.length ? scope : [-1]) : undefined)
+        .where(and(iberdrolaStaff, scope ? inArray(employees.id, scope.length ? scope : [-1]) : undefined))
         .orderBy(employees.name);
       return localWithPhotos(rows);
     }),
@@ -359,7 +360,7 @@ export const hr = {
       return db
         .select({ id: employees.id, name: employees.name, status: employees.status, hireDate: employees.hireDate, terminationDate: employees.terminationDate })
         .from(employees)
-        .where(scope ? inArray(employees.id, scope.length ? scope : [-1]) : undefined)
+        .where(and(iberdrolaStaff, scope ? inArray(employees.id, scope.length ? scope : [-1]) : undefined))
         .orderBy(employees.name);
     }),
     create: requireEdit("funcionarios").input(employeeInput).handler(async ({ input: raw }) => {
@@ -385,20 +386,22 @@ export const hr = {
         if (table?.group === "empresa") data.commissionTableId = null;
         else if (table && data.category !== table.group) data.category = table.group;
       }
-      await db.update(employees).set(data).where(eq(employees.id, id));
+      await assertOperatorEmployee("iberdrola", id);
+      await db.update(employees).set(data).where(and(iberdrolaStaff, eq(employees.id, id)));
       // Ao desativar, o calendário pessoal fica inativo (os eventos mantêm-se); ao reativar, volta a ficar ativo.
       const linked = await db.select({ userId: userRoles.userId }).from(userRoles).where(eq(userRoles.employeeId, id));
       for (const l of linked) await db.update(calendars).set({ active: data.status !== "inativo" }).where(and(eq(calendars.userId, l.userId), eq(calendars.type, "pessoal")));
       return { ok: true };
     }),
     remove: requireEdit("funcionarios").input(idInput).handler(async ({ input }) => {
-      const reports = await db.select({ name: employees.name }).from(employees).where(eq(employees.managerId, input.id));
+      await assertOperatorEmployee("iberdrola", input.id);
+      const reports = await db.select({ name: employees.name }).from(employees).where(and(iberdrolaStaff, eq(employees.managerId, input.id)));
       if (reports.length) {
         throw new ORPCError("BAD_REQUEST", {
           message: `Não é possível eliminar: é responsável de ${reports.length} funcionário(s) (${reports.slice(0, 3).map((r) => r.name).join(", ")}${reports.length > 3 ? "…" : ""}). Atribua-lhes outro responsável primeiro.`,
         });
       }
-      await db.delete(employees).where(eq(employees.id, input.id));
+      await db.delete(employees).where(and(iberdrolaStaff, eq(employees.id, input.id)));
       return { ok: true };
     }),
   },
@@ -410,6 +413,7 @@ export const hr = {
     list: requireView("funcionarios")
       .input(z.object({ employeeId: z.number() }))
       .handler(async ({ input }) => {
+        await assertOperatorEmployee("iberdrola", input.employeeId);
         const rows = await db.select().from(employeeTables).where(eq(employeeTables.employeeId, input.employeeId)).orderBy(desc(employeeTables.startDate), desc(employeeTables.id));
         const com = await db.select({ id: commissionTables.id, name: commissionTables.name }).from(commissionTables);
         const chief = await db.select({ id: chiefTables.id, name: chiefTables.name }).from(chiefTables);
@@ -439,10 +443,11 @@ export const hr = {
         }),
       )
       .handler(async ({ input }) => {
+        await assertOperatorEmployee("iberdrola", input.employeeId);
         if (input.endDate && input.endDate < input.startDate) throw new ORPCError("BAD_REQUEST", { message: "A data de fim não pode ser anterior à data de início." });
 
         if (input.kind === "commission") {
-          const [emp] = await db.select({ category: employees.category }).from(employees).where(eq(employees.id, input.employeeId));
+          const [emp] = await db.select({ category: employees.category }).from(employees).where(and(iberdrolaStaff, eq(employees.id, input.employeeId)));
           const dbCat = emp?.category ?? null;
           const [table] = await db.select({ group: commissionTables.group, name: commissionTables.name }).from(commissionTables).where(eq(commissionTables.id, input.tableId));
           if (!table) throw new ORPCError("BAD_REQUEST", { message: "Tabela não encontrada." });
@@ -451,10 +456,10 @@ export const hr = {
           }
           // Se o funcionário ainda não tem categoria, assume a da tabela automaticamente.
           if (!dbCat) {
-            await db.update(employees).set({ category: table.group }).where(eq(employees.id, input.employeeId));
+            await db.update(employees).set({ category: table.group }).where(and(iberdrolaStaff, eq(employees.id, input.employeeId)));
           } else if (table.group !== dbCat) {
             // O funcionário mudou de categoria profissional: atualiza a categoria.
-            await db.update(employees).set({ category: table.group }).where(eq(employees.id, input.employeeId));
+            await db.update(employees).set({ category: table.group }).where(and(iberdrolaStaff, eq(employees.id, input.employeeId)));
           }
         }
 
@@ -562,7 +567,7 @@ export const hr = {
     moveMember: requireEdit("equipas")
       .input(z.object({ employeeId: z.number(), teamId: z.number().nullable(), date: dateInput }))
       .handler(async ({ input }) => {
-        const [e] = await db.select({ id: employees.id }).from(employees).where(eq(employees.id, input.employeeId));
+        const [e] = await db.select({ id: employees.id }).from(employees).where(and(iberdrolaStaff, eq(employees.id, input.employeeId)));
         if (!e) throw new ORPCError("BAD_REQUEST", { message: "Funcionário não encontrado." });
         if (input.teamId != null) {
           const [t] = await db.select({ leaderId: teams.leaderId }).from(teams).where(eq(teams.id, input.teamId));

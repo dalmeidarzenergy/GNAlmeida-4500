@@ -17,6 +17,8 @@ import { iberdrolaRoute, iberdrolaRoutes } from "./routes/iberdrola";
 import { rulesRoute } from "./routes/rules";
 import { advancesRoute } from "./routes/advances";
 import { filtragemRoute, goldFiltragem } from "./routes/filtragem";
+import { operatorStaff } from "./routes/operator-staff";
+import { commercialAreas } from "./routes/commercial-areas";
 import { necessidades } from "./routes/necessidades";
 import { sales, goldSales } from "./routes/sales";
 import { crmAssistant } from "./routes/crm-assistant";
@@ -54,6 +56,8 @@ export const router = {
   advances: advancesRoute,
   filtragem: filtragemRoute,
   gold: { sales: goldSales, reports: goldReports, filtragem: goldFiltragem },
+  commercialAreas,
+  operatorStaff,
   sales,
   necessidades,
   crmAssistant,

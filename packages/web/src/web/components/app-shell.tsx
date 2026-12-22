@@ -137,7 +137,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   const renderGroup = (g: NavGroup, wide: boolean, depth = 0): ReactNode => {
-    const items = g.items.filter((i) => permissions?.[permissionKey(i)]?.view === true);
+    const visible = g.items.filter((i) => permissions?.[permissionKey(i)]?.view === true);
+    const staffItem = visible.find((i) => i.key === "funcionarios") ?? visible.find((i) => i.tabOnly);
+    const items = visible.filter((i) => !i.tabOnly).map((i) => i.key === "funcionarios" ? { ...i, aliases: g.items.filter((x) => x.tabOnly).map((x) => x.to) } : i);
+    if (staffItem?.tabOnly) items.unshift({ ...staffItem, label: "Funcionários", aliases: g.items.filter((i) => i.tabOnly).map((i) => i.to) });
     const groups = g.groups?.map((child) => renderGroup(child, wide, depth + 1)).filter(Boolean);
     if (!items.length && !groups?.length) return null;
 

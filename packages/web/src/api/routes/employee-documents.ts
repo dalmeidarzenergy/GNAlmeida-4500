@@ -1,3 +1,4 @@
+import { iberdrolaStaff } from "../shared/operator-staff";
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -15,7 +16,7 @@ const staffInput = z.object({ employeeId: z.number().int().positive() });
 
 async function requireEmployeeAccess(context: { role: string; employeeId: number | null }, id: number) {
   if (context.role === "chefe" && !(await teamScopeIds(context)).includes(id)) throw new ORPCError("FORBIDDEN");
-  const [employee] = await db.select({ id: employees.id }).from(employees).where(eq(employees.id, id));
+  const [employee] = await db.select({ id: employees.id }).from(employees).where(and(iberdrolaStaff, eq(employees.id, id)));
   if (!employee) throw new ORPCError("NOT_FOUND", { message: "Funcionário não encontrado." });
 }
 

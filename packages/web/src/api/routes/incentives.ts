@@ -1,3 +1,4 @@
+import { iberdrolaStaff } from "../shared/operator-staff";
 import { eq, and, gte, lte, lt, ne, inArray, not, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { ORPCError, os } from "@orpc/server";
@@ -173,7 +174,7 @@ export const incentivesRoutes = {
       // Busca nomes dos vendedores
       const sellerIds = [...bySeller.keys()];
       const empRows = sellerIds.length
-        ? await db.select({ id: employees.id, name: employees.name, createdAt: employees.createdAt }).from(employees).where(inArray(employees.id, sellerIds))
+        ? await db.select({ id: employees.id, name: employees.name, createdAt: employees.createdAt }).from(employees).where(and(iberdrolaStaff, inArray(employees.id, sellerIds)))
         : [];
       const empNames = new Map(empRows.map((e) => [e.id, e.name]));
       const empCreatedAt = new Map(empRows.map((e) => [e.id, e.createdAt]));

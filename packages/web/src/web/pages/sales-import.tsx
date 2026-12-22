@@ -4,7 +4,7 @@ import { Link } from "wouter";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Download, FileSpreadsheet, Loader2, Upload, XCircle } from "lucide-react";
 import { PageHeader, Empty, Field, Tabs, Stat, Progress } from "../components/ui/kit";
 import { useMe } from "../queries/me";
-import { useEmployeeOptions } from "../queries/hr";
+import { useEnergyStaff } from "../queries/operator-staff";
 import { useClients, useImportSales, useOrders } from "../queries/sales";
 import { useCustomSuppliers, useSupplierOverrides } from "../queries/suppliers";
 import { errMsg, fmtDate } from "../lib/format";
@@ -24,7 +24,7 @@ const cell = (v: unknown) => (v == null ? "" : String(v));
 export default function SalesImportPage() {
   const energyPath = useEnergyPath();
   const me = useMe();
-  const emps = useEmployeeOptions();
+  const emps = useEnergyStaff();
   const clients = useClients();
   const orders = useOrders();
   const importer = useImportSales();

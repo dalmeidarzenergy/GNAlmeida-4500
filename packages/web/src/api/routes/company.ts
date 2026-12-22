@@ -1,3 +1,4 @@
+import { iberdrolaStaff } from "../shared/operator-staff";
 /**
  * Financeiro da empresa: o que entra (autos) e o que sai (despesas e comissões).
  *
@@ -15,7 +16,7 @@
  * verdades diferentes no sistema.
  */
 import { z } from "zod";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
 import { requireView, requireEdit } from "../middleware/auth";
 import { db } from "../database";
@@ -122,7 +123,7 @@ async function companyFinance(m: string) {
     db.select().from(payments).where(eq(payments.month, m)),
     db
       .select({ id: employees.id, name: employees.name, d2dConsulting: employees.d2dConsulting })
-      .from(employees),
+      .from(employees).where(iberdrolaStaff),
   ]);
 
   const nome = new Map(staff.map((s) => [s.id, s.name] as const));

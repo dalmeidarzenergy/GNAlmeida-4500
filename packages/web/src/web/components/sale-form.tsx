@@ -3,7 +3,8 @@ import { useState, Fragment } from "react";
 import { ArrowLeft, Zap } from "lucide-react";
 import { Field, SubmitRow, ConfirmDelete } from "./ui/kit";
 import { useClients, useRemoveOrder, useSaveSale } from "../queries/sales";
-import { useEmployeeOptions } from "../queries/hr";
+import { useMe } from "../queries/me";
+import { useEnergyStaff } from "../queries/operator-staff";
 import { useCampaigns, campaignState } from "../queries/campaigns";
 import { useCustomSuppliers, useSupplierOverrides } from "../queries/suppliers";
 import { errMsg } from "../lib/format";
@@ -170,8 +171,10 @@ function initialValues(fields: FieldDef[], initial?: SaleInitial | null): Detail
 
 /** Venda IBERDROLA: serviço → formulário completo da venda (inclui nome, NIF e contacto do cliente). */
 export function SaleForm({ initial, onClose, isAdmin }: { initial?: SaleInitial | null; onClose: () => void; isAdmin: boolean }) {
-  const emps = useEmployeeOptions();
+  const emps = useEnergyStaff();
   const gold = useGoldEnergy();
+  const role = useMe().data?.role;
+  const canAssign = isAdmin || (gold && role === "diretor");
   const clients = useClients();
   const campaigns = useCampaigns(!gold);
   const save = useSaveSale();
@@ -195,6 +198,7 @@ export function SaleForm({ initial, onClose, isAdmin }: { initial?: SaleInitial 
   const d = values ?? initialValues(form, initial);
   // So funcionarios ativos podem receber vendas: suspensos e inativos ficam de fora.
   const managers = (emps.data ?? []).filter((x) => x.status === "ativo");
+  const selectedOwner = gold && !managers.some((row) => row.id === ownerId) ? null : ownerId;
   // Campanhas ativas para este serviço e tipo de cliente (pelo NIF); a já escolhida mantém-se sempre.
   const nif = typeof d.nif === "string" && /^\d{9}$/.test(d.nif) ? d.nif : null;
   const campaignOptions = (key: string) => {
@@ -218,7 +222,7 @@ export function SaleForm({ initial, onClose, isAdmin }: { initial?: SaleInitial 
       if (c) {
         next.name = c.name;
         next.contact = c.phone ?? "";
-        if (c.ownerId && !ownerId) setOwnerId(c.ownerId);
+        if (c.ownerId && !selectedOwner && (!gold || managers.some((row) => row.id === c.ownerId))) setOwnerId(c.ownerId);
         setKnown(c.name);
       } else setKnown(null);
     }
@@ -231,9 +235,9 @@ export function SaleForm({ initial, onClose, isAdmin }: { initial?: SaleInitial 
       setError(null);
       const msg = validateDetails(form, d);
       if (msg) return setError(msg);
-      if (isAdmin && !ownerId) return setError("Atribua o gestor do cliente.");
+      if (canAssign && !selectedOwner) return setError("Atribua o gestor do cliente.");
       try {
-        const payload = { service, details: d, ownerId };
+        const payload = { service, details: d, ownerId: gold && !canAssign ? undefined : selectedOwner };
         if (initial) await save.update.mutateAsync({ ...payload, id: initial.id });
         else await save.create.mutateAsync(payload);
         onClose();
@@ -304,9 +308,9 @@ export function SaleForm({ initial, onClose, isAdmin }: { initial?: SaleInitial 
           );
         })}
         <div className="rounded-[12px] border border-line bg-bg p-4 sm:col-span-2">
-          {isAdmin ? (
+          {canAssign ? (
             <Field label="Gestor do cliente *">
-              <select aria-label="Gestor do cliente" className="input" value={ownerId ?? ""} required onChange={(e) => setOwnerId(e.target.value ? Number(e.target.value) : null)}>
+              <select aria-label="Gestor do cliente" className="input" value={selectedOwner ?? ""} required onChange={(e) => setOwnerId(e.target.value ? Number(e.target.value) : null)}>
                 <option value="">Selecione o gestor…</option>
                 {managers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
               </select>

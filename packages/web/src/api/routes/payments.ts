@@ -1,3 +1,4 @@
+import { iberdrolaStaff } from "../shared/operator-staff";
 import { z } from "zod";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
@@ -411,7 +412,7 @@ export async function buildBreakdown(
 
   const staffAll = await db
     .select({ id: employees.id, name: employees.name, commissionTableId: employees.commissionTableId, forceCommissions: employees.forceCommissions, d2dConsulting: employees.d2dConsulting })
-    .from(employees);
+    .from(employees).where(iberdrolaStaff);
   // Funcionários D2D Consulting: os restantes ficam fora do Centro de Custos.
   const d2dOnly = opts.d2dOnly === true;
   const staff = d2dOnly ? staffAll.filter((s) => s.d2dConsulting) : staffAll;
@@ -938,7 +939,7 @@ export const paymentsRoute = {
       // Dados de tabelas: o objetivo minimo vem SEMPRE da tabela atribuida.
       const staff = await db
         .select({ id: employees.id, name: employees.name, commissionTableId: employees.commissionTableId })
-        .from(employees);
+        .from(employees).where(iberdrolaStaff);
       const cTables = await db.select().from(commissionTables);
       const cRows = await db.select().from(commissionRows).orderBy(asc(commissionRows.position));
       const assignments = await db.select().from(employeeTables);
@@ -1216,10 +1217,10 @@ export const paymentsRoute = {
       const filterId = restrictToEmployee(context.role, context.employeeId);
       assertOwnEmployee(filterId, input.employeeId);
 
-      const [emp] = await db.select({ forceCommissions: employees.forceCommissions }).from(employees).where(eq(employees.id, input.employeeId));
+      const [emp] = await db.select({ forceCommissions: employees.forceCommissions }).from(employees).where(and(iberdrolaStaff, eq(employees.id, input.employeeId)));
       if (!emp) return { found: false as const, forceCommissions: false };
       const next = !emp.forceCommissions;
-      await db.update(employees).set({ forceCommissions: next }).where(eq(employees.id, input.employeeId));
+      await db.update(employees).set({ forceCommissions: next }).where(and(iberdrolaStaff, eq(employees.id, input.employeeId)));
       return { found: true as const, employeeId: input.employeeId, forceCommissions: next };
     }),
 

@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
 import { goldModule } from "../../shared/navigation";
 import { goldCrmTables } from "../database/schema";
-import { salesOwnerScope } from "./sales";
+import { iberdrolaStaff, operatorOwnerScope } from "../shared/operator-staff";
 import { requireView } from "../middleware/auth";
 import { db } from "../database";
 import {
@@ -196,6 +196,7 @@ function createFiltragem(tables: Pick<typeof goldCrmTables, "clients" | "sales" 
       const staff = await db
         .select({ id: employees.id, name: employees.name })
         .from(employees)
+        .where(gold ? and(eq(employees.operator, "goldenergy"), await operatorOwnerScope(context, "goldenergy", employees.id)) : iberdrolaStaff)
         .orderBy(asc(employees.name));
 
       const imp = gold ? [] : await db.select().from(iberdrolaImports);
@@ -205,17 +206,17 @@ function createFiltragem(tables: Pick<typeof goldCrmTables, "clients" | "sales" 
       const autoRows = gold ? [] : await db.selectDistinct({ estado: iberdrolaRows.estado }).from(iberdrolaRows);
       const autoStatuses = autoRows.map((r) => r.estado).filter((s): s is string => !!s).sort();
 
-      const crmRows = await db.selectDistinct({ status: sales.status }).from(sales).where(gold ? await salesOwnerScope(context, sales.sellerId) : undefined);
+      const crmRows = await db.selectDistinct({ status: sales.status }).from(sales).where(gold ? await operatorOwnerScope(context, "goldenergy", sales.sellerId) : undefined);
       const salesStatuses = crmRows.map((r) => r.status).filter(Boolean).sort();
 
       // Estados que ja existiram no historico (podem ja nao estar em uso).
       const histRows = gold
         ? await db.selectDistinct({ status: saleStatusHistory.status }).from(saleStatusHistory)
-            .innerJoin(sales, eq(sales.id, saleStatusHistory.saleId)).where(await salesOwnerScope(context, sales.sellerId))
+            .innerJoin(sales, eq(sales.id, saleStatusHistory.saleId)).where(await operatorOwnerScope(context, "goldenergy", sales.sellerId))
         : await db.selectDistinct({ status: saleStatusHistory.status }).from(saleStatusHistory);
       const historyStatuses = histRows.map((r) => r.status).filter(Boolean).sort();
 
-      const teamList = await db
+      const teamList = gold ? [] : await db
         .select({ id: teams.id, name: teams.name })
         .from(teams)
         .orderBy(asc(teams.name));
@@ -249,12 +250,12 @@ function createFiltragem(tables: Pick<typeof goldCrmTables, "clients" | "sales" 
         };
 
         // Nomes dos colaboradores — usado no filtro "quem cedeu" (a troca guarda o id).
-        const crmStaff = await db.select({ id: employees.id, name: employees.name }).from(employees);
+        const crmStaff = await db.select({ id: employees.id, name: employees.name }).from(employees).where(gold ? eq(employees.operator, "goldenergy") : iberdrolaStaff);
         const nameByIdRef = new Map(crmStaff.map((s) => [s.id, s.name]));
 
         // Colaboradores que pertencem as equipas escolhidas (filtro por equipa).
         let teamMemberIds: Set<number> | null = null;
-        if (input.teamIds.length) {
+        if (!gold && input.teamIds.length) {
           const members = await db
             .select({ employeeId: teamMemberships.employeeId })
             .from(teamMemberships)
@@ -271,7 +272,7 @@ function createFiltragem(tables: Pick<typeof goldCrmTables, "clients" | "sales" 
           if (!wanted.length) return empty;
           const rows = await db.select().from(iberdrolaRows).where(inArray(iberdrolaRows.importId, wanted));
 
-          const staff = await db.select({ id: employees.id, name: employees.name }).from(employees);
+          const staff = await db.select({ id: employees.id, name: employees.name }).from(employees).where(iberdrolaStaff);
           const idByName = new Map(staff.map((s) => [normName(s.name), s.id]));
 
           for (const r of rows) {
@@ -313,10 +314,10 @@ function createFiltragem(tables: Pick<typeof goldCrmTables, "clients" | "sales" 
               status: sales.status,
               service: sales.service,
             })
-            .from(sales).where(gold ? await salesOwnerScope(context, sales.sellerId) : undefined);
+            .from(sales).where(gold ? await operatorOwnerScope(context, "goldenergy", sales.sellerId) : undefined);
 
           const clientNames = gold ? new Map((await db.select({ id: sales.id, name: clients.name }).from(sales)
-            .innerJoin(clients, eq(clients.id, sales.clientId)).where(await salesOwnerScope(context, sales.sellerId)))
+            .innerJoin(clients, eq(clients.id, sales.clientId)).where(await operatorOwnerScope(context, "goldenergy", sales.sellerId)))
             .map(({ id, name }) => [id, name])) : undefined;
           const nameById = nameByIdRef;
           const hist = await db

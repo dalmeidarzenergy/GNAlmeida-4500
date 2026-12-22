@@ -87,3 +87,11 @@
 - «Energia → Gold Energy» contém «Painel Gold Energy», «Vendas» com Clientes e Vendas, e «Análise» com Relatórios, Evolução, Comparativo e Filtragem. Não inclui Apoio Comercial nem Propostas.
 - Reutiliza a apresentação, filtros e cálculos comerciais do Painel Geral, com dados e metas Gold Energy. Não mostra indicadores globais de RH nem atalhos ou personalizações do Painel Geral.
 - A área começa sem clientes, vendas, leads, reports, histórico ou metas. Usa tabelas e permissões próprias. Comerciais e equipas vêm do diretório comum; não copia campanhas, autos, comissões, alertas ou dados da Iberdrola. Na Filtragem, só está disponível a fonte de vendas do CRM Gold Energy.
+
+## Telecomunicações e Segurança — áreas comerciais
+- MEO, NOS, Vodafone e Prosegur têm Painel, Vendas → Clientes e Vendas, e Análise → Relatórios, Evolução, Comparativo e Filtragem. Mantêm o menu, cabeçalhos e componentes visuais do CRM.
+- O formulário de venda usa cliente, comercial, data, estado e produto/pacote. Não usa campos, regras de faturação ou alertas de energia. O acesso é atribuído por marca e por aba em Utilizadores.
+
+### Funcionários por operador
+
+Manter a página e a ficha atuais na aba IBERDROLA. Usar navegação por abas com o mesmo estilo do CRM e uma tabela compacta nas restantes marcas, com formulário modal e estado vazio explícito. Em Utilizadores, mostrar as associações a fichas por operador num modal separado das permissões.

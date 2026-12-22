@@ -1,3 +1,4 @@
+import { iberdrolaStaff } from "../shared/operator-staff";
 import { ORPCError } from "@orpc/server";
 import { and, between, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -17,7 +18,7 @@ export const necessidades = {
         throw new ORPCError("FORBIDDEN", { message: "É necessário ter acesso a Metas e Vendas." });
       }
       const start = `${month}-01`, end = `${month}-31`;
-      const employeeScope = and(await salesOwnerScope(context, employees.id), eq(employees.d2dConsulting, true));
+      const employeeScope = and(iberdrolaStaff, await salesOwnerScope(context, employees.id), eq(employees.d2dConsulting, true));
       // Mesma seleção de serviços e W2L que a página Vendas. Uma venda DUAL conta uma vez (estado principal).
       const salesInMonth = and(employeeScope, between(sales.date, start, end), inArray(sales.service, SERVICE_LABELS), sql`(json_type(${sales.details}, '$.w2l') IS NOT 'true' OR json_type(${sales.details}, '$.w2lAdvanced') IS 'true')`);
       const previous = sql<string | null>`(select h.status from sale_status_history h

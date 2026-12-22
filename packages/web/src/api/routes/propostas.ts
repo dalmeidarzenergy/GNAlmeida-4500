@@ -1,3 +1,4 @@
+import { iberdrolaStaff } from "../shared/operator-staff";
 import { z } from "zod";
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
@@ -13,7 +14,7 @@ async function subordinateUserIds(employeeId: number | null): Promise<string[]> 
   if (employeeId == null) return [];
   const emps = await db
     .select({ id: employees.id, email: employees.email, managerId: employees.managerId })
-    .from(employees);
+    .from(employees).where(iberdrolaStaff);
   const roles = await db
     .select({ userId: userRoles.userId, employeeId: userRoles.employeeId })
     .from(userRoles)
@@ -66,7 +67,7 @@ async function resolveEmployeeId(userId: string): Promise<number | null> {
   const [u] = await db.select({ email: user.email }).from(user).where(eq(user.id, userId));
   if (!u?.email) return null;
   const alvo = u.email.toLowerCase();
-  const todos = await db.select({ id: employees.id, email: employees.email }).from(employees);
+  const todos = await db.select({ id: employees.id, email: employees.email }).from(employees).where(iberdrolaStaff);
   const hit = todos.find((x) => x.email.toLowerCase() === alvo);
   return hit?.id ?? null;
 }

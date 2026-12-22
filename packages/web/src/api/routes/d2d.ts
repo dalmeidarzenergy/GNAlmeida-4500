@@ -1,3 +1,4 @@
+import { iberdrolaStaff } from "../shared/operator-staff";
 import type { Hono } from "hono";
 import { eq, and, isNotNull, inArray, gte, lte } from "drizzle-orm";
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
@@ -62,7 +63,7 @@ const ts = (ms: unknown): number | null => {
 
 /** Todos os utilizadores ligados a funcionários, com o id do responsável. */
 async function loadPeople() {
-  const emps = await db.select({ id: employees.id, name: employees.name, email: employees.email, phone: employees.phone, managerId: employees.managerId, status: employees.status }).from(employees);
+  const emps = await db.select({ id: employees.id, name: employees.name, email: employees.email, phone: employees.phone, managerId: employees.managerId, status: employees.status }).from(employees).where(iberdrolaStaff);
   const roles = await db.select({ userId: userRoles.userId, employeeId: userRoles.employeeId }).from(userRoles).where(isNotNull(userRoles.employeeId));
   const empToUser = new Map<number, string>();
   for (const r of roles) if (r.employeeId != null) empToUser.set(r.employeeId, r.userId);

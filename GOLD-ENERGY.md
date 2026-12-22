@@ -1,12 +1,12 @@
 # Gold Energy — instalação e verificação
 
-Em **Energia → Gold Energy**, o **Painel Gold Energy** e as seis subabas usam um CRM independente: **Clientes** e **Vendas**, no grupo Vendas, e **Relatórios**, **Evolução**, **Comparativo** e **Filtragem**, no grupo Análise. Não inclui Apoio Comercial, Propostas, RH, campanhas Iberdrola, Autos, penalizações financeiras, comissões ou notificações automáticas. Equipas e colaboradores continuam a ser o diretório partilhado do CRM; são usados para atribuição, filtros e rankings.
+Em **Energia → Gold Energy**, o **Painel Gold Energy** e as seis subabas usam um CRM independente: **Clientes** e **Vendas**, no grupo Vendas, e **Relatórios**, **Evolução**, **Comparativo** e **Filtragem**, no grupo Análise. Não inclui Apoio Comercial, Propostas, RH, campanhas Iberdrola, Autos, penalizações financeiras, comissões ou notificações automáticas. A atribuição de clientes e vendas, os filtros e os rankings usam as fichas GOLDENERGY de RH. Consulte [Funcionários por operador](FUNCIONARIOS-OPERADORES.md) para as associações de conta e a ordem completa das migrações.
 
 ## Instalação numa base CRM existente
 
 1. Faça uma cópia de segurança da base e valide primeiro numa cópia de teste.
 2. Aplique `packages/web/scripts/gold-energy-schema.sql` **antes** de arrancar a nova versão. Para um ficheiro SQLite local: `sqlite3 -bail /caminho/da/base.sqlite < packages/web/scripts/gold-energy-schema.sql`. Para uma base Turso/libSQL remota, execute o mesmo ficheiro na ferramenta de migração da base remota.
-3. Instale o código. Por defeito, só o perfil Administrador tem acesso à Gold Energy. Pode delegar o acesso em **Utilizadores**, sem conceder as permissões da Iberdrola.
+3. Aplique também as restantes [migrações desta versão](FUNCIONARIOS-OPERADORES.md#migrações-não-aplicadas-à-produção) antes de instalar o código. Por defeito, só o perfil Administrador tem acesso à Gold Energy. Pode delegar o acesso em **Utilizadores**, sem conceder as permissões da Iberdrola.
 
 O SQL é aditivo e repetível. Cria apenas oito tabelas `gold_*` e os respetivos índices, sem copiar clientes, vendas, histórico ou metas. Não execute `db:push` na base de produção para aplicar esta alteração.
 

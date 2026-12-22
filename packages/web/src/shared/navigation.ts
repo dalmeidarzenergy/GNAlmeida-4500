@@ -1,3 +1,5 @@
+import { EXTERNAL_OPERATORS, OPERATOR_LABELS, employeePath } from "./operators";
+import { COMMERCIAL_AREAS, COMMERCIAL_TABS, commercialPath, isCommercialPath, type CommercialBrand, type CommercialTab } from "./commercial-areas";
 import type { ModuleKey, Permissions } from "../api/permissions";
 
 export type NavItem = {
@@ -8,6 +10,7 @@ export type NavItem = {
   key?: ModuleKey;
   aliases?: readonly string[];
   viewOnly?: true;
+  tabOnly?: true;
   defaultView?: "all";
 };
 
@@ -22,11 +25,22 @@ export type NavGroup = {
 
 export const TELECOM_SECTION = "Telecomunicações";
 
-export const TELECOM_PROVIDERS = [
-  { to: "/telecomunicacoes/meo", label: "MEO" },
-  { to: "/telecomunicacoes/nos", label: "NOS" },
-  { to: "/telecomunicacoes/vodafone", label: "VODAFONE" },
-] as const;
+function commercialGroup(brand: CommercialBrand): NavGroup {
+  const { label } = COMMERCIAL_AREAS[brand];
+  const item = (tab: CommercialTab): NavItem => ({
+    to: commercialPath(brand, tab),
+    label: tab === "painel" ? `Painel ${label}` : COMMERCIAL_TABS[tab].label,
+    icon: COMMERCIAL_TABS[tab].icon,
+    viewOnly: tab === "clientes" || tab === "vendas" ? undefined : true,
+  });
+  return {
+    group: label, icon: brand === "prosegur" ? "ShieldCheck" : "Smartphone", items: [item("painel")],
+    groups: [
+      { group: "Vendas", icon: "ShoppingCart", items: [item("clientes"), item("vendas")] },
+      { group: "Análise", icon: "PieChart", items: [item("relatorios"), item("evolucao"), item("comparativo"), item("filtragem")] },
+    ],
+  };
+}
 
 const iberdrolaGroups: readonly NavGroup[] = [
   {
@@ -109,8 +123,8 @@ export const NAV: readonly NavGroup[] = [
       { group: "Gold Energy", icon: "Plug", items: [{ to: GOLD_ROOT, label: "Painel Gold Energy", icon: "LayoutDashboard", viewOnly: true }], groups: goldGroups },
     ],
   },
-  { group: TELECOM_SECTION, icon: "RadioTower", items: TELECOM_PROVIDERS.map<NavItem>((provider) => ({ ...provider, icon: "Smartphone", viewOnly: true, defaultView: "all" })) },
-  { group: "Segurança", landing: "/seguranca", icon: "ShieldCheck", items: [{ to: "/seguranca/prosegur", label: "Prosegur", icon: "ShieldCheck", viewOnly: true, defaultView: "all" }] },
+  { group: TELECOM_SECTION, icon: "RadioTower", items: [], groups: [commercialGroup("meo"), commercialGroup("nos"), commercialGroup("vodafone")] },
+  { group: "Segurança", landing: "/seguranca", icon: "ShieldCheck", items: [], groups: [commercialGroup("prosegur")] },
   {
     group: "Gestão Territorial",
     icon: "Map",
@@ -136,6 +150,7 @@ export const NAV: readonly NavGroup[] = [
         icon: "Briefcase",
         items: [
           { to: "/funcionarios", key: "funcionarios", label: "Funcionários", icon: "Users" },
+          ...EXTERNAL_OPERATORS.map((operator) => ({ to: employeePath(operator), label: `Funcionários · ${OPERATOR_LABELS[operator]}`, icon: "Users", tabOnly: true as const })),
           { to: "/departamentos", key: "departamentos", label: "Departamentos e cargos", icon: "Building2" },
           { to: "/equipas", key: "equipas", label: "Equipas", icon: "UsersRound" },
           { to: "/ausencias", key: "ausencias", label: "Férias e ausências", icon: "CalendarDays" },
@@ -183,7 +198,7 @@ export function permissionKey(item: NavItem): ModuleKey {
 }
 
 export function isNavItemActive(item: NavItem, path: string) {
-  if (item.to === GOLD_ROOT) return path === GOLD_ROOT;
+  if (item.to === GOLD_ROOT || isCommercialPath(item.to)) return path === item.to;
   return [item.to, ...(item.aliases ?? [])].some((to) => matchesPath(to, path));
 }
 
@@ -204,11 +219,11 @@ const landings = [...navLandings(NAV)];
 
 export function canAccess(path: string, permissions: Permissions) {
   const normalized = path.replace(/\/+$/, "") || "/";
-  const route = routes.find(({ to }) => to === GOLD_ROOT ? normalized === GOLD_ROOT : matchesPath(to, normalized));
+  const route = routes.find(({ to }) => to === GOLD_ROOT || isCommercialPath(to) ? normalized === to : matchesPath(to, normalized));
   if (route) return permissions[permissionKey(route.item)]?.view === true;
   const landing = landings.find((group) => group.landing === normalized);
   if (landing) return [...navItems([landing])].some((item) => permissions[permissionKey(item)]?.view === true);
-  if (normalized.startsWith(`${GOLD_ROOT}/`)) return false;
+  if (normalized.startsWith(`${GOLD_ROOT}/`) || isCommercialPath(normalized)) return false;
   // A rota de fallback apresenta o Painel.
   return permissions.painel?.view === true;
 }

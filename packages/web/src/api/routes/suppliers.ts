@@ -1,5 +1,6 @@
+import { iberdrolaStaff } from "../shared/operator-staff";
 import { z } from "zod";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
 import { requireView, requireEdit } from "../middleware/auth";
 import { db } from "../database";
@@ -40,7 +41,7 @@ async function authorNames(ids: string[]): Promise<Map<string, string>> {
     .from(user)
     .where(inArray(user.id, wanted));
   const emails = accounts.map((a) => a.email.toLowerCase());
-  const staff = emails.length ? await db.select({ name: employees.name, email: employees.email }).from(employees).where(inArray(sql`lower(${employees.email})`, emails)) : [];
+  const staff = emails.length ? await db.select({ name: employees.name, email: employees.email }).from(employees).where(and(iberdrolaStaff, inArray(sql`lower(${employees.email})`, emails))) : [];
   const byEmail = new Map(staff.map((s) => [s.email.toLowerCase(), s.name]));
   for (const a of accounts) {
     const name = byEmail.get(a.email.toLowerCase()) ?? a.name ?? "";

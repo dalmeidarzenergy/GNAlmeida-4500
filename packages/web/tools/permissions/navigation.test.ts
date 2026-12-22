@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { MODULE_KEYS, NON_NAV_LABELS, ROLE_KEYS, defaultsForRole, effectivePermissions } from "../../src/api/permissions";
-import { NAV, canAccess, firstAccessiblePage, navItems, permissionKey } from "../../src/shared/navigation";
+import { COMMERCIAL_BRANDS, COMMERCIAL_TAB_IDS, commercialModule, commercialPath } from "../../src/shared/commercial-areas";
+import { NAV, canAccess, firstAccessiblePage, navItems, permissionKey, isNavItemActive } from "../../src/shared/navigation";
+import { OPERATORS, employeeModule, employeePath } from "../../src/shared/operators";
 
 test("the same navigation tree supplies the permission keys for every profile", () => {
   const items = [...navItems()];
@@ -34,12 +36,16 @@ test("existing overrides and linked tabs keep their meaning", () => {
   expect(canAccess("/venda/42", permissions)).toBe(true);
 });
 
-test("recent pages keep their initial visibility and respect individual overrides", () => {
-  const routes = ["/telecomunicacoes/meo", "/telecomunicacoes/nos", "/telecomunicacoes/vodafone", "/seguranca/prosegur"];
-  for (const role of ROLE_KEYS) {
-    const defaults = defaultsForRole(role);
-    for (const path of routes) expect(canAccess(path, defaults)).toBe(true);
-    expect(canAccess("/energia/gold-energy", defaults)).toBe(role === "admin");
+test("each commercial brand has independent tab permissions", () => {
+  const admin = defaultsForRole("admin");
+  const seller = defaultsForRole("vendedor");
+  for (const brand of COMMERCIAL_BRANDS) {
+    for (const tab of COMMERCIAL_TAB_IDS) {
+      expect(canAccess(commercialPath(brand, tab), admin)).toBe(true);
+      expect(canAccess(commercialPath(brand, tab), seller)).toBe(false);
+      expect(admin[commercialModule(brand, tab)].edit).toBe(tab === "clientes" || tab === "vendas");
+    }
+    expect(canAccess(`${commercialPath(brand, "painel")}/desconhecida`, admin)).toBe(false);
   }
   const permissions = effectivePermissions("admin", {
     "page:/telecomunicacoes/meo": { view: false, edit: true },
@@ -48,7 +54,8 @@ test("recent pages keep their initial visibility and respect individual override
   expect(canAccess("/telecomunicacoes/meo/", permissions)).toBe(false);
   expect(canAccess("/telecomunicacoes/nos", permissions)).toBe(true);
   expect(canAccess("/seguranca/prosegur", permissions)).toBe(false);
-  expect(canAccess("/seguranca", permissions)).toBe(false);
+  expect(canAccess("/seguranca", permissions)).toBe(true);
+  expect(canAccess("/seguranca", seller)).toBe(false);
   expect(permissions["page:/telecomunicacoes/meo"].edit).toBe(false);
 });
 
@@ -59,4 +66,14 @@ test("the default destination comes from the first visible menu item", () => {
   expect(firstAccessiblePage(permissions)).toBe("/agenda");
   const empty = effectivePermissions("admin", Object.fromEntries(MODULE_KEYS.map((key) => [key, { view: false, edit: false }])));
   expect(firstAccessiblePage(empty)).toBeUndefined();
+});
+
+test("the employee tabs retain their order and separate CRM and RH permissions", () => {
+  expect([...navItems()].filter(({ to }) => to.startsWith("/funcionarios")).map(permissionKey)).toEqual(OPERATORS.map(employeeModule));
+  const onlyNos = effectivePermissions("vendedor", { [employeeModule("nos")]: { view: true, edit: true } });
+  expect(OPERATORS.filter((operator) => canAccess(employeePath(operator), onlyNos))).toEqual(["nos"]);
+  expect(canAccess(commercialPath("nos", "vendas"), onlyNos)).toBe(false);
+  const item = [...navItems()].find(({ to }) => to === commercialPath("nos", "vendas"))!;
+  expect(isNavItemActive(item, item.to)).toBe(true);
+  expect(isNavItemActive(item, commercialPath("nos", "painel"))).toBe(false);
 });

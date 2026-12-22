@@ -1,3 +1,4 @@
+import { EmployeeTabs } from "./operator-employees";
 import { useMemo, useState } from "react";
 import { Plus, Pencil, Mail, Phone, List, Network, Crown, AlertTriangle, Camera, Loader2, Trash2 } from "lucide-react";
 import { client } from "../lib/api";
@@ -403,6 +404,10 @@ function EmployeeAutos({ employeeId }: { employeeId: number }) {
 }
 
 export default function EmployeesPage() {
+  return <><EmployeeTabs operator="iberdrola" /><IberdrolaEmployees /></>;
+}
+
+function IberdrolaEmployees() {
   const emps = useEmployees();
   const depts = useDepartments();
   const [q, setQ] = useState("");
