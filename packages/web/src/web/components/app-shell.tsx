@@ -1,157 +1,23 @@
 import { useState, useEffect, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { RadioTower, Smartphone } from "lucide-react";
 import {
-  ClipboardList, LayoutDashboard, PenLine, Users, UsersRound, Building2, CalendarDays, UserSearch, Contact, ShoppingCart, Target, Megaphone, BarChart3, TrendingUp, ShieldCheck, LogOut, Menu, X, Calendar, MapPin, Route, Calculator, Sun, Moon, Scale, Gauge, Table, Wallet, FileSpreadsheet, Sparkles, CreditCard, Timer, ShieldAlert, Mail, Plug, Pin, PinOff, FileText, HandCoins, SlidersHorizontal, ChevronRight, Briefcase, Map, Headset, Banknote, PieChart, Settings, Ruler, FileCheck, Landmark, CarFront, Zap,
+  type LucideIcon, RadioTower, Smartphone, ClipboardList, LayoutDashboard, PenLine, Users, UsersRound, Building2, CalendarDays, UserSearch, Contact, ShoppingCart, Target, Megaphone, BarChart3, TrendingUp, ShieldCheck, LogOut, Menu, X, Calendar, MapPin, Route, Calculator, Sun, Moon, Scale, Gauge, Table, Wallet, FileSpreadsheet, Sparkles, CreditCard, Timer, ShieldAlert, Mail, Plug, Pin, PinOff, FileText, HandCoins, SlidersHorizontal, ChevronRight, Briefcase, Map, Headset, Banknote, PieChart, Settings, Ruler, FileCheck, Landmark, CarFront, Zap,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { authClient } from "../lib/auth";
 import { useMe } from "../queries/me";
 import { ROLE_LABEL } from "../lib/labels";
-import { TELECOM_PROVIDERS, TELECOM_SECTION } from "../lib/telecom";
+import { NAV, navItems, permissionKey, isNavItemActive, type NavGroup } from "../../shared/navigation";
 import { Avatar, Credit } from "./ui/kit";
 import { NotificationsBell } from "./notifications-bell";
 
-import type { Permissions, ModuleKey, Role } from "../../api/middleware/auth";
+import type { Permissions, Role } from "../../api/middleware/auth";
 export type { Role, Permissions };
-type NavItem = { to: string; key?: ModuleKey; label: string; icon: typeof Users };
-type NavGroup = { group: string; icon: typeof Users; items: NavItem[]; groups?: NavGroup[]; standalone?: true };
+const NAV_ICONS: Partial<Record<string, LucideIcon>> = {
+  ShoppingCart, Contact, UserSearch, ClipboardList, Timer, ShieldAlert, Target, Headset, Megaphone, Calculator, Ruler, Zap, CreditCard, FileCheck, PieChart, BarChart3, TrendingUp, Scale, Gauge, SlidersHorizontal, LayoutDashboard, Calendar, Plug, RadioTower, Smartphone, ShieldCheck, Map, MapPin, Route, Landmark, Wallet, CarFront, Briefcase, Users, Building2, UsersRound, CalendarDays, Table, Banknote, FileSpreadsheet, FileText, HandCoins, Sparkles, Settings, PenLine,
+};
 
-const iberdrolaGroups: NavGroup[] = [
-  {
-    group: "Vendas",
-    icon: ShoppingCart,
-    items: [
-      { to: "/clientes", key: "clientes", label: "Clientes", icon: Contact },
-      { to: "/clientes-a-tratar", key: "clientes-a-tratar", label: "Clientes a ser tratados", icon: UserSearch },
-      { to: "/reports-venda", key: "clientes-a-tratar", label: "Reports à venda", icon: ClipboardList },
-      { to: "/vendas", key: "vendas", label: "Vendas", icon: ShoppingCart },
-      { to: "/vendas-criticas", key: "vendas-criticas", label: "Vendas Críticas", icon: Timer },
-      { to: "/estado-vtv", key: "estado-vtv", label: "Estado VTV", icon: ShieldAlert },
-      { to: "/w2l", key: "w2l", label: "W2L", icon: ClipboardList },
-      { to: "/metas", key: "metas", label: "Metas", icon: Target },
-    ],
-  },
-  {
-    group: "Apoio Comercial",
-    icon: Headset,
-    items: [
-      { to: "/campanhas", key: "campanhas", label: "Campanhas", icon: Megaphone },
-      { to: "/simulador-res-neg", key: "simulador-iberdrola", label: "Simulador RES/NEG", icon: Calculator },
-      { to: "/simulador-medem", key: "simulador-medem", label: "Simulador Medem", icon: Ruler },
-      { to: "/simulador-potencia", key: "simulador-potencia", label: "Simulador de Potência", icon: Zap },
-      { to: "/completar-iban", key: "completar-iban", label: "Completar IBAN", icon: CreditCard },
-    ],
-  },
-  {
-    group: "Propostas",
-    icon: FileCheck,
-    items: [
-      { to: "/propostas", key: "propostas", label: "Propostas", icon: FileCheck },
-    ],
-  },
-  {
-    group: "Análise",
-    icon: PieChart,
-    items: [
-      { to: "/relatorios", key: "relatorios", label: "Relatórios", icon: BarChart3 },
-      { to: "/evolucao", key: "evolucao", label: "Evolução", icon: TrendingUp },
-      { to: "/comparativo", key: "comparativo", label: "Comparativo", icon: Scale },
-      { to: "/medem", key: "medem", label: "Análise MEDEM", icon: Gauge },
-      { to: "/filtragem", key: "filtragem", label: "Filtragem", icon: SlidersHorizontal },
-    ],
-  },
-];
-
-/** Titulo de cada grupo do menu, com o icone que o representa e que aparece
- * sozinho no rail recolhido. Os grupos standalone sao links diretos. */
-const NAV: NavGroup[] = [
-  { group: "Geral", icon: LayoutDashboard, standalone: true, items: [{ to: "/", key: "painel", label: "Painel", icon: LayoutDashboard }] },
-  { group: "Agenda", icon: Calendar, standalone: true, items: [{ to: "/agenda", key: "agenda", label: "Agenda", icon: Calendar }] },
-  {
-    group: "Energia",
-    icon: Zap,
-    items: [],
-    groups: [
-      { group: "Iberdrola", icon: Plug, items: [], groups: iberdrolaGroups },
-      { group: "Gold Energy", icon: Plug, standalone: true, items: [{ to: "/energia/gold-energy", label: "Gold Energy", icon: Plug }] },
-    ],
-  },
-  { group: TELECOM_SECTION, icon: RadioTower, items: TELECOM_PROVIDERS.map((provider) => ({ ...provider, icon: Smartphone })) },
-  { group: "Segurança", icon: ShieldCheck, items: [{ to: "/seguranca/prosegur", label: "Prosegur", icon: ShieldCheck }] },
-  {
-    group: "Gestão Territorial",
-    icon: Map,
-    items: [
-      { to: "/terreno-d2d", key: "terreno-d2d", label: "Terreno D2D", icon: MapPin },
-      { to: "/historico-gps", key: "terreno-d2d", label: "Histórico GPS", icon: Route },
-      { to: "/gestao-territorios", key: "gestao-territorios", label: "Gestão de Territórios", icon: Map },
-    ],
-  },
-  {
-    group: "GESTÃO DE EMPRESA",
-    icon: Landmark,
-    items: [
-      { to: "/empresa", key: "empresa", label: "Gestão de Empresa", icon: Landmark },
-      { to: "/centro-custos", key: "empresa", label: "Centro de Custos", icon: Wallet },
-      { to: "/frota", key: "frota", label: "Frota", icon: CarFront },
-      { to: "/plano-mensal", key: "plano-mensal", label: "Plano Mensal", icon: Calculator },
-      { to: "/necessidades", key: "necessidades", label: "Necessidades", icon: Target },
-    ],
-    groups: [
-      {
-        group: "Recursos Humanos",
-        icon: Briefcase,
-        items: [
-          { to: "/funcionarios", key: "funcionarios", label: "Funcionários", icon: Users },
-          { to: "/departamentos", key: "departamentos", label: "Departamentos e cargos", icon: Building2 },
-          { to: "/equipas", key: "equipas", label: "Equipas", icon: UsersRound },
-          { to: "/ausencias", key: "ausencias", label: "Férias e ausências", icon: CalendarDays },
-          { to: "/recrutamento", key: "recrutamento", label: "Recrutamento", icon: UserSearch },
-          { to: "/tabelas-comissionais", key: "tabelas-comissionais", label: "Tabelas Comissionais", icon: Table },
-        ],
-      },
-      {
-        group: "Pagamentos",
-        icon: Banknote,
-        items: [
-          { to: "/pagamentos", key: "pagamentos", label: "Previsão de Pagamentos", icon: Wallet },
-          { to: "/auto-iberdrola", key: "auto-iberdrola", label: "Auto Iberdrola", icon: FileSpreadsheet },
-          { to: "/autos", key: "auto-iberdrola", label: "Autos", icon: FileText },
-          { to: "/adiantamentos", key: "adiantamentos", label: "Adiantamentos", icon: HandCoins },
-          { to: "/regras", key: "regras", label: "Regras", icon: Scale },
-          { to: "/incentivos", key: "incentivos", label: "Incentivos", icon: Sparkles },
-        ],
-      },
-    ],
-  },
-  {
-    group: "Definições",
-    icon: Settings,
-    items: [
-      { to: "/comercializadores", key: "comercializadores", label: "Comercializadores", icon: Plug },
-      { to: "/catalogo-simulador", key: "catalogo-simulador", label: "Catálogo do simulador", icon: SlidersHorizontal },
-      { to: "/assinaturas", key: "assinaturas", label: "Assinaturas", icon: PenLine },
-      { to: "/utilizadores", key: "utilizadores", label: "Utilizadores", icon: ShieldCheck },
-    ],
-  },
-];
-
-function* navItems(groups: NavGroup[]): Generator<NavItem> {
-  for (const g of groups) {
-    yield* g.items;
-    if (g.groups) yield* navItems(g.groups);
-  }
-}
-
-export function canAccess(path: string, permissions: Permissions) {
-  for (const i of navItems(NAV)) if (i.to === path && i.key) return permissions[i.key]?.view ?? false;
-  return true;
-}
-
-const isNavItemActive = ({ to }: NavItem, path: string) => path === to || (to !== "/" && path.startsWith(`${to}/`));
-
-function activeTrail(groups: NavGroup[], path: string): string[] {
+function activeTrail(groups: readonly NavGroup[], path: string): string[] {
   for (const g of groups) {
     const inside = g.groups ? activeTrail(g.groups, path) : [];
     if (inside.length || g.items.some((i) => isNavItemActive(i, path))) return [g.group, ...inside];
@@ -271,13 +137,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   const renderGroup = (g: NavGroup, wide: boolean, depth = 0): ReactNode => {
-    const items = g.items.filter((i) => !i.key || permissions?.[i.key]?.view !== false);
+    const items = g.items.filter((i) => permissions?.[permissionKey(i)]?.view === true);
     const groups = g.groups?.map((child) => renderGroup(child, wide, depth + 1)).filter(Boolean);
     if (!items.length && !groups?.length) return null;
 
     if (g.standalone) {
       const i = items[0];
-      const Icon = i.icon;
+      const Icon = (i.icon && NAV_ICONS[i.icon]) || FileText;
       const active = isNavItemActive(i, loc);
       return (
         <div key={g.group} className={depth ? "ml-3 border-l border-line pl-1.5" : "mt-1.5 first:mt-2"}>
@@ -296,7 +162,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       );
     }
 
-    const GIcon = g.icon;
+    const GIcon = (g.icon && NAV_ICONS[g.icon]) || Menu;
     const isOpen = openTrail[depth] === g.group;
     const hasActive = [...navItems([g])].some((i) => isNavItemActive(i, loc));
     return (
@@ -328,13 +194,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="overflow-hidden" inert={!isOpen}>
               {items.map((i) => {
                 const active = isNavItemActive(i, loc);
-                const Icon = i.icon;
+                const Icon = (i.icon && NAV_ICONS[i.icon]) || FileText;
                 return (
                   <Link
                     key={i.to}
                     to={i.to}
                     onClick={() => setOpen(false)}
-                    aria-current={loc === i.to ? "page" : undefined}
+                    aria-current={active ? "page" : undefined}
                     className={`group relative mb-0.5 flex min-h-9 items-center gap-3 rounded-[9px] py-1.5 pr-3 text-[13px] leading-snug transition ${depth ? "pl-6" : "pl-9"} ${active ? "bg-volt/10 font-medium text-volt" : "text-ink-2 hover:bg-surface hover:text-ink"}`}
                   >
                     {active && <span className="absolute left-3 top-1.5 h-6 w-[3px] rounded-r bg-volt" />}

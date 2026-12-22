@@ -1,3 +1,4 @@
+import { useGoldEnergy } from "../lib/energy-area";
 import { useState, Fragment } from "react";
 import { ArrowLeft, Zap } from "lucide-react";
 import { Field, SubmitRow, ConfirmDelete } from "./ui/kit";
@@ -120,10 +121,11 @@ function W2lCheckbox({ checked, onChange }: { checked: boolean; onChange: (v: bo
 }
 
 function ServicePicker({ onPick }: { onPick: (s: string) => void }) {
+  const gold = useGoldEnergy();
   return (
     <div>
       <p className="mb-4 text-[13.5px] text-ink-2">
-        <span className="font-semibold text-ink">{SUPPLIER}</span> — qual o serviço a aderir?
+        <span className="font-semibold text-ink">{gold ? "Gold Energy" : SUPPLIER}</span> — qual o serviço a aderir?
       </p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {SERVICES.map((s) => (
@@ -169,8 +171,9 @@ function initialValues(fields: FieldDef[], initial?: SaleInitial | null): Detail
 /** Venda IBERDROLA: serviço → formulário completo da venda (inclui nome, NIF e contacto do cliente). */
 export function SaleForm({ initial, onClose, isAdmin }: { initial?: SaleInitial | null; onClose: () => void; isAdmin: boolean }) {
   const emps = useEmployeeOptions();
+  const gold = useGoldEnergy();
   const clients = useClients();
-  const campaigns = useCampaigns();
+  const campaigns = useCampaigns(!gold);
   const save = useSaveSale();
   const remove = useRemoveOrder();
   const [service, setService] = useState<string | null>(initial?.service ?? null);
@@ -186,7 +189,7 @@ export function SaleForm({ initial, onClose, isAdmin }: { initial?: SaleInitial 
   const { removed: removedSuppliers, renamed: renamedSuppliers } = useSupplierOverrides();
 
   if (!service) return <ServicePicker onPick={setService} />;
-  const form = (getSaleForm(service) ?? []).map((f) =>
+  const form = (getSaleForm(service, gold) ?? []).map((f) =>
     withCustomSuppliers(f, customSuppliers, removedSuppliers, renamedSuppliers),
   );
   const d = values ?? initialValues(form, initial);
@@ -239,7 +242,7 @@ export function SaleForm({ initial, onClose, isAdmin }: { initial?: SaleInitial 
       <div className="mb-5 flex items-center justify-between rounded-[12px] border px-4 py-3" style={{ borderColor: `color-mix(in srgb, ${IBER} 35%, transparent)`, background: `color-mix(in srgb, ${IBER} 6%, transparent)` }}>
         <span className="flex min-w-0 items-center gap-2 whitespace-nowrap text-[13px]">
           <Zap size={16} className="shrink-0" style={{ color: IBER }} />
-          <strong>{SUPPLIER}</strong>
+          <strong>{gold ? "Gold Energy" : SUPPLIER}</strong>
           <span className="text-ink-3">·</span>
           <span>{service}</span>
         </span>

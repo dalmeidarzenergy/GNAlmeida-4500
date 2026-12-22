@@ -1,3 +1,6 @@
+import { LeadDocumentLink } from "../components/lead-document-link";
+import { goldModule } from "../../shared/navigation";
+import { useEnergyPath, useGoldEnergy } from "../lib/energy-area";
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { AlertTriangle, CalendarClock, ClipboardList, ExternalLink, MessageSquarePlus, Paperclip, Plus, Trash2, UserSearch, ArrowRight } from "lucide-react";
@@ -139,12 +142,14 @@ function PickLeadModal({
 }
 
 export default function ReportsVendaPage() {
+  const energyPath = useEnergyPath();
+  const gold = useGoldEnergy();
   const me = useMe();
   const all = useAllLeadReports();
   const { remove } = useLeadReportsMutation();
   const [, navigate] = useLocation();
   const staff = useEmployeeOptions().data ?? [];
-  const canEdit = me.data?.permissions?.["clientes-a-tratar"]?.edit ?? false;
+  const canEdit = me.data?.permissions?.[gold ? goldModule("/clientes-a-tratar") : "clientes-a-tratar"]?.edit ?? false;
 
   const [kind, setKind] = useState<"todos" | Kind>("todos");
   const [q, setQ] = useState("");
@@ -210,8 +215,8 @@ export default function ReportsVendaPage() {
   }, [rows, staff]);
 
   const open = (r: Row) => {
-    if (r.leadConvertedSaleId) navigate(`/venda/${r.leadConvertedSaleId}`);
-    else navigate(`/clientes-a-tratar?lead=${r.leadId}`);
+    if (r.leadConvertedSaleId) navigate(energyPath(`/venda/${r.leadConvertedSaleId}`));
+    else navigate(energyPath(`/clientes-a-tratar?lead=${r.leadId}`));
   };
 
   return (
@@ -232,7 +237,7 @@ export default function ReportsVendaPage() {
             <Plus size={15} /> Novo Report
           </button>
         )}
-        <button className="btn btn-ghost" onClick={() => navigate("/clientes-a-tratar")}>
+        <button className="btn btn-ghost" onClick={() => navigate(energyPath("/clientes-a-tratar"))}>
           <UserSearch size={15} /> Clientes a ser tratados
         </button>
       </PageHeader>
@@ -311,7 +316,7 @@ export default function ReportsVendaPage() {
           }
           action={
             !rows.length ? (
-              <button className="btn btn-primary" onClick={() => navigate("/clientes-a-tratar")}>
+              <button className="btn btn-primary" onClick={() => navigate(energyPath("/clientes-a-tratar"))}>
                 <MessageSquarePlus size={15} /> Ir para as leads
               </button>
             ) : undefined
@@ -367,9 +372,9 @@ export default function ReportsVendaPage() {
                           </span>
                         )}
                         {docs.map((d) => (
-                          <a key={d.id} href={d.path} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-volt">
+                          <LeadDocumentLink key={d.id} doc={d} className="inline-flex items-center gap-1 hover:text-volt">
                             <Paperclip size={12} /> {d.name}
-                          </a>
+                          </LeadDocumentLink>
                         ))}
                         <span className="ml-auto flex items-center gap-1">
                           <button type="button" className="btn btn-ghost h-7 px-2 text-[11.5px]" onClick={() => open(r)}>

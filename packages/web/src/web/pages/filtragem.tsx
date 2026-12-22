@@ -1,3 +1,4 @@
+import { useGoldEnergy } from "../lib/energy-area";
 // BUILD:1
 import { useMemo, useState } from "react";
 import { Filter, Download, Users, Loader2 } from "lucide-react";
@@ -48,6 +49,7 @@ function MultiSelect({ label, options, value, onChange, width = "w-64" }: { labe
 /** Página "Filtragem": cruza vários filtros ao mesmo tempo sobre os autos Iberdrola ou
  *  sobre a base de vendas do CRM, e mostra o total, a lista e os gráficos. */
 export default function FiltragemPage() {
+  const gold = useGoldEnergy();
   const options = useFiltragemOptions();
 
   const [source, setSource] = useState<"autos" | "crm">("crm");
@@ -180,8 +182,8 @@ export default function FiltragemPage() {
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <span className="text-[11.5px] font-medium uppercase tracking-wide text-ink-3">Fonte dos dados</span>
           <div className="flex gap-1.5">
-            <button type="button" className={`btn ${source === "autos" ? "btn-volt" : "btn-ghost"} px-3 py-1.5 text-[12px]`} onClick={() => { setSource("autos"); setStatuses([]); }}>Autos Iberdrola</button>
-            <button type="button" className={`btn ${source === "crm" ? "btn-volt" : "btn-ghost"} px-3 py-1.5 text-[12px]`} onClick={() => { setSource("crm"); setStatuses([]); }}>Base de vendas do CRM</button>
+            {!gold && <button type="button" className={`btn ${source === "autos" ? "btn-volt" : "btn-ghost"} px-3 py-1.5 text-[12px]`} onClick={() => { setSource("autos"); setStatuses([]); }}>Autos Iberdrola</button>}
+            <button type="button" className={`btn ${source === "crm" ? "btn-volt" : "btn-ghost"} px-3 py-1.5 text-[12px]`} onClick={() => { setSource("crm"); setStatuses([]); }}>{gold ? "Vendas Gold Energy" : "Base de vendas do CRM"}</button>
           </div>
         </div>
 
@@ -266,14 +268,14 @@ export default function FiltragemPage() {
                   <MultiSelect label="Qualquer estado" width="w-60" value={statusOnDate} onChange={setStatusOnDate} options={historyStatusOptions.map((s) => ({ value: s, label: s }))} />
                 </Field>
               )}
-              <Field label="Trocas de comercial">
+              {!gold && <Field label="Trocas de comercial">
                 <select className="input h-10 w-52" value={swapped} onChange={(e) => setSwapped(e.target.value as "todos" | "com" | "sem")}>
                   <option value="todos">Indiferente</option>
                   <option value="com">Trocou de comercial</option>
                   <option value="sem">Nunca trocou de comercial</option>
                 </select>
-              </Field>
-              {swapped === "com" && (
+              </Field>}
+              {!gold && swapped === "com" && (
                 <Field label="Veio de (comercial anterior)">
                   <MultiSelect label="Qualquer comercial" width="w-64" value={fromEmployeeIds} onChange={setFromEmployeeIds} options={(options.data?.employees ?? []).map((e) => ({ value: String(e.id), label: e.name }))} />
                 </Field>

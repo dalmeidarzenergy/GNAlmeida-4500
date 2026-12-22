@@ -72,8 +72,18 @@
 ## Energia, Telecomunicações e Segurança
 - No menu lateral, «Agenda» é um link direto entre «Painel» e «Energia», com o mesmo endereço e permissões. Já não aparece em «Apoio Comercial».
 - Depois de «Agenda», o menu lateral apresenta «Energia» com as subabas «Iberdrola» e «Gold Energy», por esta ordem e ao mesmo nível, «Telecomunicações» com as subabas «MEO», «NOS» e «VODAFONE», e «Segurança» com a subaba «Prosegur».
-- As páginas usam o cabeçalho habitual do CRM e, por agora, não apresentam conteúdo nem dados. «Auto Iberdrola» mantém-se em «Pagamentos».
+- As páginas de Telecomunicações e Segurança usam o cabeçalho habitual do CRM e, por agora, não apresentam conteúdo nem dados. «Auto Iberdrola» mantém-se em «Pagamentos».
 - Em «Energia → Iberdrola», ficam apenas «Vendas», «Apoio Comercial», «Propostas» e «Análise», nesta ordem, com os mesmos links e permissões. Ao abrir um link direto de uma destas áreas, o menu expande os grupos até à página atual.
 
 ## Menu Gestão de Empresa
 - «Recursos Humanos» e «Pagamentos» ficam dentro de «Gestão de Empresa», como grupos recolhíveis, sem alterar links ou permissões.
+
+## Quadro de permissões
+- Ao criar ou editar um utilizador, o quadro segue a mesma ordem e hierarquia do menu lateral. Cada grupo é recolhível e os seus controlos alteram as subabas em conjunto; um traço indica valores diferentes entre subabas.
+- As páginas apresentam «Ver», «Editar» e «Visualizar». As páginas sem operações de escrita só apresentam «Ver». Páginas que já usam a mesma permissão continuam sincronizadas e estão identificadas. As permissões sem item de menu ficam em «Outras permissões».
+- O menu e o quadro usam o mesmo catálogo. Uma nova página sem chave explícita recebe uma chave baseada no seu endereço e, por defeito, só é visível para administradores. Renomear um endereço que já tenha permissões guardadas deve preservar a sua chave. A autorização da API continua a ser feita no servidor.
+
+## Gold Energy
+- «Energia → Gold Energy» contém «Painel Gold Energy», «Vendas» com Clientes e Vendas, e «Análise» com Relatórios, Evolução, Comparativo e Filtragem. Não inclui Apoio Comercial nem Propostas.
+- Reutiliza a apresentação, filtros e cálculos comerciais do Painel Geral, com dados e metas Gold Energy. Não mostra indicadores globais de RH nem atalhos ou personalizações do Painel Geral.
+- A área começa sem clientes, vendas, leads, reports, histórico ou metas. Usa tabelas e permissões próprias. Comerciais e equipas vêm do diretório comum; não copia campanhas, autos, comissões, alertas ou dados da Iberdrola. Na Filtragem, só está disponível a fonte de vendas do CRM Gold Energy.

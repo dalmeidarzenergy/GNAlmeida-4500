@@ -4,8 +4,8 @@ import { Provider } from "./components/provider";
 import { Protected } from "./components/protected";
 import SignInPage from "./pages/sign-in";
 import Dashboard from "./pages/index";
-import { TELECOM_PROVIDERS } from "./lib/telecom";
-import { EnergyGoldEnergyPage, EnergyIberdrolaPage, ProsegurPage, SecurityPage, TelecomProviderPage } from "./pages/business-areas";
+import { GOLD_ROOT, goldPath, isGoldMirrorPath, TELECOM_PROVIDERS } from "../shared/navigation";
+import { EnergyIberdrolaPage, ProsegurPage, SecurityPage, TelecomProviderPage } from "./pages/business-areas";
 
 /** Páginas carregadas só quando abertas (code-splitting), para o bundle inicial ficar leve. */
 const EmployeesPage = lazy(() => import("./pages/employees"));
@@ -57,7 +57,6 @@ const GestaoTerritoriosPage = lazy(() => import("./pages/gestao-territorios"));
 
 const routes: [string, React.ComponentType][] = [
   ["/energia/iberdrola", EnergyIberdrolaPage],
-  ["/energia/gold-energy", EnergyGoldEnergyPage],
   ...TELECOM_PROVIDERS.map(({ to, label }): [string, React.ComponentType] => [to, () => <TelecomProviderPage title={label} />]),
   ["/seguranca/prosegur", ProsegurPage],
   ["/seguranca", SecurityPage],
@@ -110,12 +109,17 @@ const routes: [string, React.ComponentType][] = [
   ["/", Dashboard],
 ];
 
+const goldRoutes: typeof routes = [
+  [GOLD_ROOT, Dashboard],
+  ...routes.filter(([path]) => isGoldMirrorPath(path)).map(([path, Page]): [string, React.ComponentType] => [goldPath(path), Page]),
+];
+
 function App() {
   return (
     <Provider>
       <Switch>
         <Route path="/entrar" component={SignInPage} />
-        {routes.map(([path, C]) => (
+        {[...goldRoutes, ...routes].map(([path, C]) => (
           <Route key={path} path={path}>
             <Protected>
               <Suspense fallback={null}>
@@ -124,8 +128,13 @@ function App() {
             </Protected>
           </Route>
         ))}
+        <Route path={`${GOLD_ROOT}/*?`}>
+          <Protected permissionPath={GOLD_ROOT}>
+            <p role="alert">Página Gold Energy não encontrada.</p>
+          </Protected>
+        </Route>
         <Route>
-          <Protected>
+          <Protected permissionPath="/">
             <Dashboard />
           </Protected>
         </Route>

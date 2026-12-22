@@ -1,12 +1,8 @@
 import { PageHeader } from "../components/ui/kit";
-import { TELECOM_SECTION } from "../lib/telecom";
+import { TELECOM_SECTION } from "../../shared/navigation";
 
 export function EnergyIberdrolaPage() {
   return <PageHeader eyebrow="Energia" title="Iberdrola" />;
-}
-
-export function EnergyGoldEnergyPage() {
-  return <PageHeader eyebrow="Energia" title="Gold Energy" />;
 }
 
 export function TelecomProviderPage({ title }: { title: string }) {

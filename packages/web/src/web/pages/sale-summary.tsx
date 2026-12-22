@@ -1,3 +1,5 @@
+import { goldModule, isGoldPath } from "../../shared/navigation";
+import { useEnergyPath, useGoldEnergy } from "../lib/energy-area";
 import { useMemo } from "react";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { useLocation, useParams } from "wouter";
@@ -23,7 +25,7 @@ function fmtValue(key: string, v: string | boolean | null): string {
 
 /** Resumo (só leitura) de todos os campos da venda, pela ordem do formulário. */
 function ReadOnlySummary({ o }: { o: Order }) {
-  const form = getSaleForm(o.service) ?? [];
+  const form = getSaleForm(o.service, o.supplier === "Gold Energy") ?? [];
   const d = (o.details ?? {}) as Details;
   const rows = form
     .map((f) => ({ key: f.key, label: f.label, value: fmtValue(f.key, d[f.key] ?? null) }))
@@ -66,6 +68,8 @@ function ReadOnlySummary({ o }: { o: Order }) {
 }
 
 export default function SaleSummaryPage() {
+  const energyPath = useEnergyPath();
+  const gold = useGoldEnergy();
   const params = useParams<{ id: string }>();
   const [, navigate] = useLocation();
   const id = Number(params?.id);
@@ -73,7 +77,7 @@ export default function SaleSummaryPage() {
   const orders = useOrders();
 
   const sale = useMemo(() => (orders.data ?? []).find((o) => o.id === id), [orders.data, id]);
-  const mutable = MUTABLE_ROLES.has(me.data?.role ?? "");
+  const mutable = gold ? !!me.data?.permissions[goldModule("/vendas")]?.edit : MUTABLE_ROLES.has(me.data?.role ?? "");
   const isAdmin = me.data?.role === "admin";
 
   // "Voltar" regressa ao menu de onde se veio (passado em ?from=… nos links das
@@ -81,12 +85,12 @@ export default function SaleSummaryPage() {
   // "/venda/-1", o que produzia "venda não encontrada".
   const goBack = () => {
     const from = new URLSearchParams(window.location.search).get("from");
-    if (from && from.startsWith("/") && !from.includes("//")) {
+    if (from && from.startsWith("/") && !from.includes("//") && (!gold || isGoldPath(from))) {
       navigate(from);
-    } else if (window.history.length > 1) {
+    } else if (!gold && window.history.length > 1) {
       window.history.back();
     } else {
-      navigate("/vendas");
+      navigate(energyPath("/vendas"));
     }
   };
 

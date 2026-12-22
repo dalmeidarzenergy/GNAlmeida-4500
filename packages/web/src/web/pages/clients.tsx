@@ -1,3 +1,5 @@
+import { goldModule } from "../../shared/navigation";
+import { useEnergyPath, useGoldEnergy } from "../lib/energy-area";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, FileSpreadsheet } from "lucide-react";
 import { Link } from "wouter";
@@ -62,10 +64,12 @@ function ClientForm({ initial, onClose, isAdmin }: { initial: Client | null; onC
 const PAGE_SIZE = 20;
 
 export default function ClientsPage() {
+  const energyPath = useEnergyPath();
+  const gold = useGoldEnergy();
   const me = useMe();
   const clients = useClients();
   const isAdmin = me.data?.role === "admin";
-  const write = me.data?.role === "admin" || me.data?.role === "rh";
+  const write = gold ? !!me.data?.permissions[goldModule("/clientes")]?.edit : me.data?.role === "admin" || me.data?.role === "rh";
   const [q, setQ] = useState("");
   const [type, setType] = useState<"todos" | "empresa" | "particular" | "meus">("todos");
   const [edit, setEdit] = useState<Client | null | "new">(null);
@@ -95,7 +99,7 @@ export default function ClientsPage() {
   return (
     <div>
       <PageHeader eyebrow="Vendas" title="Clientes">
-        {isAdmin && <Link href="/vendas/importar" className="btn"><FileSpreadsheet size={15} /> Importar Excel</Link>}
+        {isAdmin && (!gold || me.data?.permissions[goldModule("/vendas")]?.edit) && <Link href={energyPath("/vendas/importar")} className="btn"><FileSpreadsheet size={15} /> Importar Excel</Link>}
         {write && <button className="btn btn-primary" onClick={() => setEdit("new")}><Plus size={15} /> Novo cliente</button>}
       </PageHeader>
       <div className="rise mb-4 flex flex-wrap items-center gap-3">
@@ -112,7 +116,7 @@ export default function ClientsPage() {
           <SearchBox value={q} onChange={setQ} placeholder="Nome, NIF ou telemóvel…" />
         </div>
       </div>
-      {isAdmin && <SelectionBar count={sel.selected.length} total={paged.length} noun={["cliente", "clientes"]} onClear={sel.clear} onDelete={() => setToDelete(paged.filter((c) => sel.has(c.id)))} />}
+      {isAdmin && (!gold || write) && <SelectionBar count={sel.selected.length} total={paged.length} noun={["cliente", "clientes"]} onClear={sel.clear} onDelete={() => setToDelete(paged.filter((c) => sel.has(c.id)))} />}
       <div className="card overflow-hidden">
         {clients.isLoading ? <TableSkeleton cols={6} /> : clients.isError ? <Empty title="Não foi possível carregar" text={errMsg(clients.error)} /> : !list.length ? (
           <Empty title="Sem clientes" action={write && <button className="btn btn-primary" onClick={() => setEdit("new")}><Plus size={15} /> Adicionar cliente</button>} />
@@ -120,13 +124,13 @@ export default function ClientsPage() {
           <>
             <div className="overflow-x-auto">
               <table className="tbl">
-                <thead><tr>{isAdmin && <th className="w-10"><SelectAllBox label="Selecionar todos os clientes" checked={sel.all} indeterminate={sel.some} onChange={sel.toggleAll} /></th>}<th>Cliente</th><th>Telemóvel</th><th>NIF</th><th>Gestor</th><th className="text-right">Vendas</th><th>Última venda</th><th aria-label="Ações" /></tr></thead>
+                <thead><tr>{isAdmin && (!gold || write) && <th className="w-10"><SelectAllBox label="Selecionar todos os clientes" checked={sel.all} indeterminate={sel.some} onChange={sel.toggleAll} /></th>}<th>Cliente</th><th>Telemóvel</th><th>NIF</th><th>Gestor</th><th className="text-right">Vendas</th><th>Última venda</th><th aria-label="Ações" /></tr></thead>
                 <tbody>
                   {paged.map((c) => {
                     const t = clientTypeFromNif(c.nif);
                     return (
                       <tr key={c.id} className={`${write ? "cursor-pointer" : ""} ${sel.has(c.id) ? "bg-volt/5" : ""}`} onClick={() => write && setEdit(c)}>
-                        {isAdmin && <td className="w-10"><RowBox label={`Selecionar ${c.name}`} checked={sel.has(c.id)} onChange={() => sel.toggle(c.id)} /></td>}
+                        {isAdmin && (!gold || write) && <td className="w-10"><RowBox label={`Selecionar ${c.name}`} checked={sel.has(c.id)} onChange={() => sel.toggle(c.id)} /></td>}
                         <td>
                           <div className="flex items-center gap-3">
                             <Avatar name={c.name} color={t === "empresa" ? "var(--sky)" : "var(--rose)"} />
@@ -143,7 +147,7 @@ export default function ClientsPage() {
                         <td className="num text-[12.5px] text-ink-2">{fmtDate(c.lastSale)}</td>
                         <td className="w-20 whitespace-nowrap">
                           <span className="btn-icon"><Pencil size={14} /></span>
-                          {isAdmin && (
+                          {isAdmin && (!gold || write) && (
                             <button aria-label={`Eliminar ${c.name}`} className="btn-icon hover:!text-danger" onClick={(e) => { e.stopPropagation(); setToDelete([c]); }}>
                               <Trash2 size={14} />
                             </button>

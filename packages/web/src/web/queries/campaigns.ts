@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "../lib/api";
 
-export const useCampaigns = () => useQuery(orpc.campaigns.list.queryOptions());
+export const useCampaigns = (enabled = true) => useQuery(orpc.campaigns.list.queryOptions({ enabled }));
 
 export function useSaveCampaign() {
   const qc = useQueryClient();

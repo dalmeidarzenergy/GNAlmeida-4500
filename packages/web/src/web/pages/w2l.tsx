@@ -1,3 +1,5 @@
+import { goldModule } from "../../shared/navigation";
+import { useEnergyPath, useGoldEnergy } from "../lib/energy-area";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { useLocation } from "wouter";
@@ -13,8 +15,11 @@ type Order = NonNullable<ReturnType<typeof useOrders>["data"]>[number];
 const PAGE_SIZE = 20;
 
 export default function W2lPage() {
+  const energyPath = useEnergyPath();
+  const gold = useGoldEnergy();
   const me = useMe();
   const orders = useOrders();
+  const writable = !gold || !!me.data?.permissions[goldModule("/vendas")]?.edit;
   const clients = useClients();
   const emps = useEmployeeOptions();
   const save = useSaveSale();
@@ -81,6 +86,7 @@ export default function W2lPage() {
   const [, navigate] = useLocation();
 
   const handleDelete = async () => {
+    if (!writable) return;
     const o = deleteTarget;
     if (!o) return;
     try {
@@ -91,6 +97,7 @@ export default function W2lPage() {
   };
 
   const handleAvançar = async (o: Order) => {
+    if (!writable) return;
     try {
       await save.update.mutateAsync({
         id: o.id,
@@ -99,11 +106,12 @@ export default function W2lPage() {
         ownerId: o.sellerId,
       });
       await orders.refetch();
-      navigate(`/venda/${o.id}?from=/w2l`);
+      navigate(energyPath(`/venda/${o.id}?from=${energyPath("/w2l")}`));
     } catch (err) { setError(errMsg(err)); }
   };
 
   const handleCreate = async () => {
+    if (!writable) return;
     setError(null);
     if (!nome.trim()) return setError("Preencha o nome do cliente.");
     if (!/^\d{9}$/.test(nif)) return setError("NIF inválido (9 dígitos).");
@@ -163,7 +171,7 @@ export default function W2lPage() {
       >
         <div className="flex items-center gap-3">
           <SearchBox value={q} onChange={setQ} placeholder="Nº leed, cliente, vendedor…" />
-          <button type="button" className="btn btn-primary h-10 gap-2" onClick={() => setShowNew(true)}>
+          <button disabled={!writable} type="button" className="btn btn-primary h-10 gap-2" onClick={() => setShowNew(true)}>
             <Plus size={16} /> Nova W2L
           </button>
         </div>

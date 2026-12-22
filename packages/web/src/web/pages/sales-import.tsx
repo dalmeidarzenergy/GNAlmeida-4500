@@ -1,3 +1,4 @@
+import { useEnergyPath } from "../lib/energy-area";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Download, FileSpreadsheet, Loader2, Upload, XCircle } from "lucide-react";
@@ -21,6 +22,7 @@ const contractKey = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, "
 const cell = (v: unknown) => (v == null ? "" : String(v));
 
 export default function SalesImportPage() {
+  const energyPath = useEnergyPath();
   const me = useMe();
   const emps = useEmployeeOptions();
   const clients = useClients();
@@ -182,7 +184,7 @@ export default function SalesImportPage() {
 
   const header = (
     <PageHeader eyebrow="Vendas" title="Importar Excel">
-      <Link href="/vendas" className="btn"><ArrowLeft size={15} /> Voltar às vendas</Link>
+      <Link href={energyPath("/vendas")} className="btn"><ArrowLeft size={15} /> Voltar às vendas</Link>
       <button type="button" className="btn" onClick={() => downloadTemplate(customSuppliers, { removed: removedSuppliers, renamed: renamedSuppliers })}><Download size={15} /> Descarregar modelo</button>
     </PageHeader>
   );
@@ -210,8 +212,8 @@ export default function SalesImportPage() {
           </div>
         )}
         <div className="flex flex-wrap gap-2">
-          <Link href="/vendas" className="btn btn-primary">Ver vendas</Link>
-          <Link href="/clientes" className="btn">Ver clientes</Link>
+          <Link href={energyPath("/vendas")} className="btn btn-primary">Ver vendas</Link>
+          <Link href={energyPath("/clientes")} className="btn">Ver clientes</Link>
           <button type="button" className="btn" onClick={reset}>Importar outro ficheiro</button>
         </div>
       </div>

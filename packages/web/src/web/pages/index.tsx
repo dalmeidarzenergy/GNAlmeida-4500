@@ -1,3 +1,5 @@
+import { goldModule } from "../../shared/navigation";
+import { useEnergyPath, useGoldEnergy } from "../lib/energy-area";
 import { useState } from "react";
 import { Link } from "wouter";
 import { ArrowUpRight, ArrowDownRight, Zap, Target, ShoppingCart, Receipt, Users, CalendarOff, Clock, Briefcase, AlertTriangle } from "lucide-react";
@@ -27,8 +29,11 @@ function Delta({ cur, prev }: { cur: number; prev: number }) {
 }
 
 export default function Dashboard() {
+  const gold = useGoldEnergy();
+  const energyPath = useEnergyPath();
   const me = useMe();
-  const appearance = useCrmAppearance().data?.appearance;
+  const { data } = useCrmAppearance(!gold);
+  const appearance = !gold ? data?.appearance : undefined;
   const [selMonth, setSelMonth] = useState(thisMonth());
   const [seller, setSeller] = useState<number | null>(null);
   const [team, setTeam] = useState<number | null>(null);
@@ -38,6 +43,8 @@ export default function Dashboard() {
   const q = useDashboard(selMonth, seller, services, team, Number(aggMonths));  const firstName = (me.data?.name || "").split(" ")[0];
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Bom dia" : hour < 20 ? "Boa tarde" : "Boa noite";
+
+  if (gold && q.isError) return <><PageHeader title="Painel Gold Energy" /><p role="alert">Não foi possível carregar os dados da Gold Energy.</p></>;
 
   if (q.isLoading || !q.data) {
     return (
@@ -59,13 +66,13 @@ export default function Dashboard() {
 
   return (
     <div>
-      <PageHeader eyebrow={monthLabel(month)} title={appearance?.title ?? `${greet}${firstName ? `, ${firstName}` : ""}`}>
+      <PageHeader eyebrow={monthLabel(month)} title={gold ? "Painel Gold Energy" : appearance?.title ?? `${greet}${firstName ? `, ${firstName}` : ""}`}>
         {sales && <ServiceFilter value={services} onChange={setServices} />}
         {sales && (me.data?.role === "admin" || me.data?.role === "rh") && <TeamFilter value={team} onChange={setTeam} month={selMonth} />}
         {sales && (me.data?.role === "admin" || me.data?.role === "rh") && <EmployeeFilter month={selMonth} value={seller} onChange={setSeller} onlyIds={teamIds} />}
         {sales && <MonthYearFilter value={selMonth} onChange={setSelMonth} allowAll />}
-        {sales && (
-          <Link to="/vendas" className="btn btn-primary">
+        {sales && (!gold || me.data?.permissions[goldModule("/vendas")]?.edit) && (
+          <Link to={energyPath("/vendas")} className="btn btn-primary">
             <ShoppingCart size={15} /> Nova venda
           </Link>
         )}
@@ -157,7 +164,7 @@ export default function Dashboard() {
               </div>
               {!sales.month.byTeam.length ? (
                 <div className="text-[13px] text-ink-3">
-                  Ainda não há equipas. <Link to="/equipas" className="text-volt hover:underline">Criar equipas</Link>
+                  Ainda não há equipas. {!gold && <Link to="/equipas" className="text-volt hover:underline">Criar equipas</Link>}
                 </div>
               ) : (
                 <div className="grid gap-x-8 gap-y-3.5 md:grid-cols-2">

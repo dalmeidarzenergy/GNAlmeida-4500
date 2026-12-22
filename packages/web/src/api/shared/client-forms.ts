@@ -219,7 +219,11 @@ export const BASE_SALE_FORM: FieldDef[] = [
   { key: "notes", label: "Observações", kind: "textarea", full: true },
 ];
 
-export const getSaleForm = (service?: string | null) => (service && SERVICE_LABELS.includes(service) ? (SALE_FORMS[service] ?? BASE_SALE_FORM) : null);
+export function getSaleForm(service?: string | null, gold = false) {
+  if (!service || !SERVICE_LABELS.includes(service)) return null;
+  const form = SALE_FORMS[service] ?? BASE_SALE_FORM;
+  return gold ? form.filter((field) => !Object.hasOwn(CAMPAIGN_FIELDS, field.key)) : form;
+}
 
 /**
  * Amplia um campo de comercializador com os comercializadores acrescentados

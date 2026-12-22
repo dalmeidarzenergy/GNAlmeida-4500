@@ -1,3 +1,4 @@
+import { useGoldEnergy } from "../lib/energy-area";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "../lib/api";
@@ -181,8 +182,10 @@ export const useAdvanceUnapply = () =>
 
 /* -------------------------------- Filtragem -------------------------------- */
 
+const useFilteringApi = () => useGoldEnergy() ? orpc.gold.filtragem : orpc.filtragem;
+
 /** Opcoes dos filtros (colaboradores, meses, estados, equipas). */
-export const useFiltragemOptions = () => useQuery(orpc.filtragem.options.queryOptions());
+export const useFiltragemOptions = () => useQuery(useFilteringApi().options.queryOptions());
 
 /** Corre os filtros da aba Filtragem. */
 export function useFiltragemRun(input: {
@@ -204,6 +207,6 @@ export function useFiltragemRun(input: {
   minDaysInStatus?: number | null;
   q?: string;
 }) {
-  return useQuery({ ...orpc.filtragem.run.queryOptions({ input }), refetchOnMount: "always" });
+  return useQuery({ ...useFilteringApi().run.queryOptions({ input }), refetchOnMount: "always" });
 }
 

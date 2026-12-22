@@ -16,11 +16,11 @@ import { paymentsRoute } from "./routes/payments";
 import { iberdrolaRoute, iberdrolaRoutes } from "./routes/iberdrola";
 import { rulesRoute } from "./routes/rules";
 import { advancesRoute } from "./routes/advances";
-import { filtragemRoute } from "./routes/filtragem";
+import { filtragemRoute, goldFiltragem } from "./routes/filtragem";
 import { necessidades } from "./routes/necessidades";
-import { sales } from "./routes/sales";
+import { sales, goldSales } from "./routes/sales";
 import { crmAssistant } from "./routes/crm-assistant";
-import { reports } from "./routes/reports";
+import { reports, goldReports } from "./routes/reports";
 import { campaigns } from "./routes/campaigns";
 import { suppliersRoute } from "./routes/suppliers";
 import { agenda } from "./routes/agenda";
@@ -53,6 +53,7 @@ export const router = {
   rules: rulesRoute,
   advances: advancesRoute,
   filtragem: filtragemRoute,
+  gold: { sales: goldSales, reports: goldReports, filtragem: goldFiltragem },
   sales,
   necessidades,
   crmAssistant,

@@ -1,3 +1,5 @@
+import { goldModule } from "../../shared/navigation";
+import { useEnergyPath, useGoldEnergy } from "../lib/energy-area";
 import { useEffect, useMemo, useState } from "react";
 import { Timer, AlertTriangle, BellOff, BellRing } from "lucide-react";
 import { Link } from "wouter";
@@ -54,6 +56,8 @@ const PAGE_SIZE = 20;
 const MUTABLE_ROLES = new Set(["admin", "diretor", "backoffice"]);
 
 export default function CriticalSalesPage() {
+  const energyPath = useEnergyPath();
+  const gold = useGoldEnergy();
   const me = useMe();
   const orders = useOrders();
   const toggleAlerts = useToggleAlerts();
@@ -67,7 +71,7 @@ export default function CriticalSalesPage() {
   const [page, setPage] = useState(1);
 
   const role = me.data?.role ?? "";
-  const canMute = MUTABLE_ROLES.has(role);
+  const canMute = !gold && MUTABLE_ROLES.has(role);
   const privileged = MUTABLE_ROLES.has(role);
   const teamIds = useTeamIds(team, tab === "criticas" ? month : undefined);
   const inTeam = useTeamMatcher(team);
@@ -166,14 +170,14 @@ export default function CriticalSalesPage() {
       <PageHeader
         eyebrow="Vendas"
         title="Vendas Críticas"
-        subtitle={`A contratação tem de chegar ao estado Control em até ${DEADLINE_DAYS} dias após a assinatura — o dia da assinatura não conta. Fora do prazo aplica-se uma penalidade de ${PENALTY}€ por venda.`}
+        subtitle={`A contratação tem de chegar ao estado Control em até ${DEADLINE_DAYS} dias após a assinatura — o dia da assinatura não conta. ${gold ? "" : `Fora do prazo aplica-se uma penalidade de ${PENALTY}€ por venda.`}`}
       >
         <SearchBox value={q} onChange={setQ} placeholder="Nº, contrato, cliente, vendedor…" />
       </PageHeader>
 
       <div className="mb-5 grid grid-cols-2 gap-4 xl:grid-cols-3">
         <Stat delay={0} label="Por tratar" value={pending.length} accent="var(--sky)" sub="ainda antes do Control" />
-        <Stat delay={40} label="Críticas (fora de prazo)" value={critical.length} accent="var(--danger)" sub={`penalidade de ${PENALTY}€ cada`} />
+        <Stat delay={40} label="Críticas (fora de prazo)" value={critical.length} accent="var(--danger)" sub={gold ? undefined : `penalidade de ${PENALTY}€ cada`} />
         <Stat delay={80} label="Urgentes (< 12h)" value={urgent} accent="var(--amber)" sub="a acabar o prazo" />
       </div>
 
@@ -223,14 +227,14 @@ export default function CriticalSalesPage() {
                   const c = SALE_STATUS[o.status]?.color ?? "var(--ink-3)";
                   const penalized = tab === "criticas";
                   const muted = o.alertsDisabled;
-                  const canToggleReady = privileged || (role === "vendedor" && me.data?.employeeId != null && me.data.employeeId === o.sellerId);
+                  const canToggleReady = gold ? !!me.data?.permissions[goldModule("/vendas")]?.edit : privileged || (role === "vendedor" && me.data?.employeeId != null && me.data.employeeId === o.sellerId);
                   return (
                     <tr key={o.id} className={muted ? "opacity-60" : undefined}>
                       <td className="w-10">
                         <input
                           type="checkbox"
                           aria-label={`Marcar ${o.number} pronta a tratar`}
-                          title={canToggleReady ? (o.ready ? "Venda marcada como tratável agora" : "Marcar venda como tratável agora (notifica administração)") : "Só o comercial desta venda a pode marcar"}
+                          title={canToggleReady ? (o.ready ? "Venda marcada como tratável agora" : gold ? "Marcar venda como tratável agora" : "Marcar venda como tratável agora (notifica administração)") : "Só o comercial desta venda a pode marcar"}
                           checked={o.ready}
                           disabled={!canToggleReady}
                           onChange={() => setReady.mutate({ id: o.id, ready: !o.ready })}
@@ -248,11 +252,11 @@ export default function CriticalSalesPage() {
                         {typeof o.details?.notes === "string" && (o.details.notes as string).trim() ? (o.details.notes as string) : <span className="text-ink-3">—</span>}
                       </td>
                       <td>{timerCell(o)}</td>
-                      <td>{penalized ? <Pill tone="red" label={`−${PENALTY}€`} /> : <span className="text-ink-3">—</span>}</td>
+                      <td>{!gold && penalized ? <Pill tone="red" label={`−${PENALTY}€`} /> : <span className="text-ink-3">—</span>}</td>
                       <td className="w-40 whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           {headerBtn(o)}
-                          <Link href={`/venda/${o.id}?from=/vendas-criticas`} className="btn btn-ghost h-8 text-[12px]">Abrir</Link>
+                          <Link href={energyPath(`/venda/${o.id}?from=${energyPath("/vendas-criticas")}`)} className="btn btn-ghost h-8 text-[12px]">Abrir</Link>
                         </div>
                       </td>
                     </tr>

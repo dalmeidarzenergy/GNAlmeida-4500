@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, blob, index, uniqueIndex, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
+import { sqliteTable, sqliteTableCreator, text, integer, real, blob, index, uniqueIndex, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { user } from "./auth-schema";
 
 export * from "./auth-schema";
@@ -214,50 +214,11 @@ export const candidates = sqliteTable("candidates", {
   createdAt: createdAt(),
 });
 
-export const clients = sqliteTable("clients", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  name: text("name").notNull(),
-  type: text("type").notNull().default("empresa"),
-  /** Legado (antes os dados da venda ficavam no cliente). Já não é usado: os dados da venda estão em `sales`. */
-  sector: text("sector"),
-  operator: text("operator"),
-  service: text("service"),
-  details: text("details", { mode: "json" }).$type<Record<string, string | boolean | null>>(),
-  nif: text("nif"),
-  email: text("email"),
-  phone: text("phone"),
-  city: text("city"),
-  ownerId: integer("owner_id").references(() => employees.id, { onDelete: "set null" }),
-  createdAt: createdAt(),
-});
+export const { clients, sales, salesTargets, saleStatusHistory, leads, leadReports, leadDocuments } = createCrmTables("", "IBERDROLA");
+export const goldCrmTables = createCrmTables("gold_", "Gold Energy");
+export const { clients: goldClients, sales: goldSales, salesTargets: goldSalesTargets, saleStatusHistory: goldSaleStatusHistory, leads: goldLeads, leadReports: goldLeadReports, leadDocuments: goldLeadDocuments } = goldCrmTables;
 
-export const sales = sqliteTable("sales", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  number: text("number").notNull(),
-  clientId: integer("client_id")
-    .notNull()
-    .references(() => clients.id, { onDelete: "cascade" }),
-  sellerId: integer("seller_id").references(() => employees.id, { onDelete: "set null" }),
-  date: text("date").notNull(),
-  status: text("status").notNull().default("Prospeção"),
-  /** Fornecedor da venda (só IBERDROLA). */
-  supplier: text("supplier").notNull().default("IBERDROLA"),
-  /** Serviço a aderir: LUZ, GÁS, DUAL ou SOLAR. */
-  service: text("service"),
-  /** Dados do formulário da venda (CPE, potência, estado VTV…), sem os dados do cliente. */
-  details: text("details", { mode: "json" }).$type<Record<string, string | boolean | null>>(),
-  total: real("total").notNull().default(0),
-  notes: text("notes"),
-  /** Quando true, o comercial deixa de receber alertas (Vendas Críticas / Estado VTV) para esta venda. */
-  alertsDisabled: integer("alerts_disabled", { mode: "boolean" }).notNull().default(false),
-  /** Caixa do comercial: a venda pode ser tratada neste momento (notifica admin/diretor). */
-  ready: integer("ready", { mode: "boolean" }).notNull().default(false),
-  createdAt: createdAt(),
-}, (t) => [
-  index("idx_sales_date").on(t.date),
-  index("idx_sales_seller").on(t.sellerId),
-  index("idx_sales_status").on(t.status),
-]);
+
 
 export const saleItems = sqliteTable("sale_items", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -269,14 +230,7 @@ export const saleItems = sqliteTable("sale_items", {
   unitPrice: real("unit_price").notNull().default(0),
 });
 
-export const salesTargets = sqliteTable("sales_targets", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  sellerId: integer("seller_id")
-    .notNull()
-    .references(() => employees.id, { onDelete: "cascade" }),
-  month: text("month").notNull(),
-  target: real("target").notNull().default(0),
-});
+
 
 /** Campanhas comerciais IBERDROLA. As vendas referem a campanha pelo código (`sales.details.campaign`). */
 export const campaigns = sqliteTable("campaigns", {
@@ -341,27 +295,6 @@ export const teamPeriods = sqliteTable("team_periods", {
   endDate: text("end_date"),
   createdAt: createdAt(),
 });
-
-/**
- * Registo de cada mudança de estado das vendas. `energy` = "luz" para o estado principal da venda
- * (LUZ, GÁS, SOLAR e a luz das DUAL) e "gas" para o estado do gás das DUAL.
- */
-export const saleStatusHistory = sqliteTable("sale_status_history", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  saleId: integer("sale_id")
-    .notNull()
-    .references(() => sales.id, { onDelete: "cascade" }),
-  energy: text("energy").notNull().default("luz"),
-  status: text("status").notNull(),
-  /** Data da mudança (YYYY-MM-DD, hora de Lisboa). */
-  changedOn: text("changed_on").notNull(),
-  changedBy: text("changed_by"),
-  createdAt: createdAt(),
-}, (t) => [
-  index("idx_ssh_sale").on(t.saleId),
-  index("idx_ssh_status").on(t.status),
-  index("idx_ssh_changed").on(t.changedOn),
-]);
 
 /**
  * Calendário da agenda. Tipo "pessoal" (um por utilizador) ou "equipa" (um por equipa).
@@ -1035,78 +968,161 @@ export const renamedSuppliers = sqliteTable("renamed_suppliers", {
  * lead é avançada é que nasce o cliente (`clients`) e a venda (`sales`) — até
  * lá não aparece nem em Clientes nem em Vendas.
  */
-export const leads = sqliteTable("leads", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  name: text("name").notNull(),
-  nif: text("nif"),
-  phone: text("phone"),
-  email: text("email"),
-  /** LUZ, GÁS, DUAL, SOLAR ou MEDEM — o formulário que a lead usa. */
-  service: text("service").notNull().default("LUZ"),
-  /** Dados da conversão: as mesmas chaves do formulário da venda do serviço. */
-  details: text("details", { mode: "json" }).$type<Record<string, string | boolean | null>>(),
-  /** Estado da lead: nova | contacto | proposta | negociacao | docs. */
-  stage: text("stage").notNull().default("nova"),
-  /** Como chegou a lead (rua, referência, telefone, site…). Texto livre. */
-  source: text("source"),
-  /** Data prevista de fecho (YYYY-MM-DD). */
-  expectedClose: text("expected_close"),
-  /** Comercial responsável pela lead. */
-  ownerId: integer("owner_id").references(() => employees.id, { onDelete: "set null" }),
-  /** Cliente e venda criados quando a lead é avançada (nulos enquanto está em tratamento). */
-  convertedClientId: integer("converted_client_id").references(() => clients.id, { onDelete: "set null" }),
-  convertedSaleId: integer("converted_sale_id").references(() => sales.id, { onDelete: "set null" }),
-  convertedAt: integer("converted_at", { mode: "timestamp" }),
-  createdAt: createdAt(),
-});
+
 
 /**
  * Reports feitos à venda (pelo comercial) enquanto a lead está em tratamento.
  * Cada report guarda o que foi feito, o estado em que a venda ficou, se há
  * problema, o próximo seguimento e os anexos do momento em que foi escrito.
  */
-export const leadReports = sqliteTable("lead_reports", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  leadId: integer("lead_id")
-    .notNull()
-    .references(() => leads.id, { onDelete: "cascade" }),
-  /** Tipo: atualizacao (processo) | contacto (visita/contacto) | problema (obstáculo). */
-  kind: text("kind").notNull().default("atualizacao"),
-  /** Estado em que a venda ficou depois deste report. */
-  stage: text("stage"),
-  /** Só para reports de problema: KO, falta de documento, cliente não responde… */
-  problemType: text("problem_type"),
-  /** O que foi feito / o que falta. */
-  note: text("note").notNull(),
-  /** Próximo seguimento (YYYY-MM-DD). */
-  followUp: text("follow_up"),
-  /** Quem escreveu (nome no momento do report, para o histórico não perder o autor). */
-  authorName: text("author_name"),
-  authorId: text("author_id"),
-  createdAt: createdAt(),
-}, (t) => [
-  index("idx_lead_reports_lead").on(t.leadId),
-  index("idx_lead_reports_follow").on(t.followUp),
-]);
 
-/** Documentos anexados a uma lead (ficha de cliente, fatura, CPE, contrato assinado…). */
-export const leadDocuments = sqliteTable("lead_documents", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  leadId: integer("lead_id")
-    .notNull()
-    .references(() => leads.id, { onDelete: "cascade" }),
-  /** Report a que o anexo pertence (nulo = documento da ficha da lead). */
-  reportId: integer("report_id").references(() => leadReports.id, { onDelete: "cascade" }),
-  /** Tipo do documento: fatura | identificacao | contrato | cpe | outro. */
-  kind: text("kind").notNull().default("outro"),
-  name: text("name").notNull(),
-  /** URL público do ficheiro em public/uploads/leads/. */
-  path: text("path").notNull(),
-  size: integer("size").notNull().default(0),
-  mime: text("mime"),
-  notes: text("notes"),
-  createdAt: createdAt(),
-}, (t) => [
-  index("idx_lead_documents_lead").on(t.leadId),
-  index("idx_lead_documents_report").on(t.reportId),
-]);
+/** CRM tables share their columns, never their rows or foreign keys. */
+function createCrmTables(prefix: string, supplier: string) {
+  const table = sqliteTableCreator((name) => `${prefix}${name}`);
+  const clients = table("clients", {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    type: text("type").notNull().default("empresa"),
+    /** Legado (antes os dados da venda ficavam no cliente). Já não é usado: os dados da venda estão em `sales`. */
+    sector: text("sector"),
+    operator: text("operator"),
+    service: text("service"),
+    details: text("details", { mode: "json" }).$type<Record<string, string | boolean | null>>(),
+    nif: text("nif"),
+    email: text("email"),
+    phone: text("phone"),
+    city: text("city"),
+    ownerId: integer("owner_id").references(() => employees.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  });
+
+  const sales = table("sales", {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    number: text("number").notNull(),
+    clientId: integer("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "cascade" }),
+    sellerId: integer("seller_id").references(() => employees.id, { onDelete: "set null" }),
+    date: text("date").notNull(),
+    status: text("status").notNull().default("Prospeção"),
+    /** Fornecedor da venda (só IBERDROLA). */
+    supplier: text("supplier").notNull().default(supplier),
+    /** Serviço a aderir: LUZ, GÁS, DUAL ou SOLAR. */
+    service: text("service"),
+    /** Dados do formulário da venda (CPE, potência, estado VTV…), sem os dados do cliente. */
+    details: text("details", { mode: "json" }).$type<Record<string, string | boolean | null>>(),
+    total: real("total").notNull().default(0),
+    notes: text("notes"),
+    /** Quando true, o comercial deixa de receber alertas (Vendas Críticas / Estado VTV) para esta venda. */
+    alertsDisabled: integer("alerts_disabled", { mode: "boolean" }).notNull().default(false),
+    /** Caixa do comercial: a venda pode ser tratada neste momento (notifica admin/diretor). */
+    ready: integer("ready", { mode: "boolean" }).notNull().default(false),
+    createdAt: createdAt(),
+  }, (t) => [
+    index(`${prefix}idx_sales_date`).on(t.date),
+    index(`${prefix}idx_sales_seller`).on(t.sellerId),
+    index(`${prefix}idx_sales_status`).on(t.status),
+  ]);
+
+  const salesTargets = table("sales_targets", {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    sellerId: integer("seller_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    month: text("month").notNull(),
+    target: real("target").notNull().default(0),
+  });
+
+  const saleStatusHistory = table("sale_status_history", {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    saleId: integer("sale_id")
+      .notNull()
+      .references(() => sales.id, { onDelete: "cascade" }),
+    energy: text("energy").notNull().default("luz"),
+    status: text("status").notNull(),
+    /** Data da mudança (YYYY-MM-DD, hora de Lisboa). */
+    changedOn: text("changed_on").notNull(),
+    changedBy: text("changed_by"),
+    createdAt: createdAt(),
+  }, (t) => [
+    index(`${prefix}idx_ssh_sale`).on(t.saleId),
+    index(`${prefix}idx_ssh_status`).on(t.status),
+    index(`${prefix}idx_ssh_changed`).on(t.changedOn),
+  ]);
+
+  const leads = table("leads", {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    nif: text("nif"),
+    phone: text("phone"),
+    email: text("email"),
+    /** LUZ, GÁS, DUAL, SOLAR ou MEDEM — o formulário que a lead usa. */
+    service: text("service").notNull().default("LUZ"),
+    /** Dados da conversão: as mesmas chaves do formulário da venda do serviço. */
+    details: text("details", { mode: "json" }).$type<Record<string, string | boolean | null>>(),
+    /** Estado da lead: nova | contacto | proposta | negociacao | docs. */
+    stage: text("stage").notNull().default("nova"),
+    /** Como chegou a lead (rua, referência, telefone, site…). Texto livre. */
+    source: text("source"),
+    /** Data prevista de fecho (YYYY-MM-DD). */
+    expectedClose: text("expected_close"),
+    /** Comercial responsável pela lead. */
+    ownerId: integer("owner_id").references(() => employees.id, { onDelete: "set null" }),
+    /** Cliente e venda criados quando a lead é avançada (nulos enquanto está em tratamento). */
+    convertedClientId: integer("converted_client_id").references(() => clients.id, { onDelete: "set null" }),
+    convertedSaleId: integer("converted_sale_id").references(() => sales.id, { onDelete: "set null" }),
+    convertedAt: integer("converted_at", { mode: "timestamp" }),
+    createdAt: createdAt(),
+  });
+
+  const leadReports = table("lead_reports", {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    leadId: integer("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    /** Tipo: atualizacao (processo) | contacto (visita/contacto) | problema (obstáculo). */
+    kind: text("kind").notNull().default("atualizacao"),
+    /** Estado em que a venda ficou depois deste report. */
+    stage: text("stage"),
+    /** Só para reports de problema: KO, falta de documento, cliente não responde… */
+    problemType: text("problem_type"),
+    /** O que foi feito / o que falta. */
+    note: text("note").notNull(),
+    /** Próximo seguimento (YYYY-MM-DD). */
+    followUp: text("follow_up"),
+    /** Quem escreveu (nome no momento do report, para o histórico não perder o autor). */
+    authorName: text("author_name"),
+    authorId: text("author_id"),
+    createdAt: createdAt(),
+  }, (t) => [
+    index(`${prefix}idx_lead_reports_lead`).on(t.leadId),
+    index(`${prefix}idx_lead_reports_follow`).on(t.followUp),
+  ]);
+
+  const leadDocuments = table("lead_documents", {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    leadId: integer("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    /** Report a que o anexo pertence (nulo = documento da ficha da lead). */
+    reportId: integer("report_id").references(() => leadReports.id, { onDelete: "cascade" }),
+    /** Tipo do documento: fatura | identificacao | contrato | cpe | outro. */
+    kind: text("kind").notNull().default("outro"),
+    name: text("name").notNull(),
+    /** URL público do ficheiro em public/uploads/leads/. */
+    path: text("path").notNull(),
+    size: integer("size").notNull().default(0),
+    mime: text("mime"),
+    notes: text("notes"),
+    createdAt: createdAt(),
+  }, (t) => [
+    index(`${prefix}idx_lead_documents_lead`).on(t.leadId),
+    index(`${prefix}idx_lead_documents_report`).on(t.reportId),
+  ]);
+  return { clients, sales, salesTargets, saleStatusHistory, leads, leadReports, leadDocuments };
+}
+
+export const goldLeadFiles = sqliteTable("gold_lead_files", {
+  documentId: integer("document_id").primaryKey().references(() => goldLeadDocuments.id, { onDelete: "cascade" }),
+  content: blob("content", { mode: "buffer" }).notNull(),
+});

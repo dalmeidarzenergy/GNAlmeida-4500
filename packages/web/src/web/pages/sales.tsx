@@ -1,3 +1,5 @@
+import { goldModule } from "../../shared/navigation";
+import { useEnergyPath, useGoldEnergy } from "../lib/energy-area";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, FileSpreadsheet } from "lucide-react";
 import { Link } from "wouter";
@@ -62,12 +64,14 @@ function contractNo(o: Order) {
 }
 
 export default function SalesPage() {
+  const energyPath = useEnergyPath();
+  const gold = useGoldEnergy();
   const me = useMe();
   const orders = useOrders();
   const ordersError: unknown = orders.error;
   const setStatus = useSetOrderStatus();
   const isAdmin = me.data?.role === "admin";
-  const write = me.data?.role === "admin" || me.data?.role === "rh";
+  const write = gold ? !!me.data?.permissions[goldModule("/vendas")]?.edit : me.data?.role === "admin" || me.data?.role === "rh";
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<"todas" | Group>("todas");
   const [month, setMonth] = useState("");
@@ -111,7 +115,7 @@ export default function SalesPage() {
   return (
     <div>
       <PageHeader eyebrow="Vendas" title="Vendas">
-        {isAdmin && <Link href="/vendas/importar" className="btn"><FileSpreadsheet size={15} /> Importar Excel</Link>}
+        {isAdmin && (!gold || me.data?.permissions[goldModule("/vendas")]?.edit) && <Link href={energyPath("/vendas/importar")} className="btn"><FileSpreadsheet size={15} /> Importar Excel</Link>}
         {write && <button className="btn btn-primary" onClick={() => setEdit("new")}><Plus size={15} /> Nova venda</button>}
       </PageHeader>
 
@@ -139,7 +143,7 @@ export default function SalesPage() {
         </div>
       </div>
 
-      {isAdmin && <SelectionBar count={sel.selected.length} total={paged.length} noun={["venda", "vendas"]} onClear={sel.clear} onDelete={() => setToDelete(list.filter((o) => sel.has(o.id)))} />}
+      {isAdmin && (!gold || write) && <SelectionBar count={sel.selected.length} total={paged.length} noun={["venda", "vendas"]} onClear={sel.clear} onDelete={() => setToDelete(list.filter((o) => sel.has(o.id)))} />}
       <div className="card overflow-hidden">
         {orders.isLoading ? <TableSkeleton cols={6} /> : orders.isError ? <Empty title="Não foi possível carregar" text={errMsg(ordersError)} /> : !list.length ? (
           <Empty title="Sem vendas" text="Nenhuma venda corresponde aos filtros." action={write && <button className="btn btn-primary" onClick={() => setEdit("new")}><Plus size={15} /> Nova venda</button>} />
@@ -147,11 +151,11 @@ export default function SalesPage() {
           <>
             <div className="overflow-x-auto">
             <table className="tbl">
-              <thead><tr>{isAdmin && <th className="w-10"><SelectAllBox label="Selecionar todas as vendas" checked={sel.all} indeterminate={sel.some} onChange={sel.toggleAll} /></th>}<th>Nº</th><th>Nº Contrato</th><th>Data</th><th>Cliente</th><th>Serviço</th><th>Vendedor</th><th>Estado da venda</th><th aria-label="Ações" /></tr></thead>
+              <thead><tr>{isAdmin && (!gold || write) && <th className="w-10"><SelectAllBox label="Selecionar todas as vendas" checked={sel.all} indeterminate={sel.some} onChange={sel.toggleAll} /></th>}<th>Nº</th><th>Nº Contrato</th><th>Data</th><th>Cliente</th><th>Serviço</th><th>Vendedor</th><th>Estado da venda</th><th aria-label="Ações" /></tr></thead>
               <tbody>
                 {paged.map((o) => (
                   <tr key={o.id} className={sel.has(o.id) ? "bg-volt/5" : undefined}>
-                    {isAdmin && <td className="w-10"><RowBox label={`Selecionar ${o.number}`} checked={sel.has(o.id)} onChange={() => sel.toggle(o.id)} /></td>}
+                    {isAdmin && (!gold || write) && <td className="w-10"><RowBox label={`Selecionar ${o.number}`} checked={sel.has(o.id)} onChange={() => sel.toggle(o.id)} /></td>}
                     <td className="num text-[12.5px] text-ink-2">{o.number}</td>
                     <td className="num text-[12.5px] text-ink-2">{contractNo(o) ? o.details?.contractNumber as string : "—"}</td>
                     <td className="num whitespace-nowrap text-[12.5px]">{fmtDate(o.date)}</td>
@@ -170,7 +174,7 @@ export default function SalesPage() {
                     </td>
                     <td className="w-20 whitespace-nowrap">
                       {write && <button aria-label="Editar venda" className="btn-icon" onClick={() => setEdit(o)}><Pencil size={14} /></button>}
-                      {isAdmin && <button aria-label={`Eliminar ${o.number}`} className="btn-icon hover:!text-danger" onClick={() => setToDelete([o])}><Trash2 size={14} /></button>}
+                      {isAdmin && (!gold || write) && <button aria-label={`Eliminar ${o.number}`} className="btn-icon hover:!text-danger" onClick={() => setToDelete([o])}><Trash2 size={14} /></button>}
                     </td>
                   </tr>
                 ))}

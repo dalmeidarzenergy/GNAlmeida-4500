@@ -1,3 +1,5 @@
+import { goldModule } from "../../shared/navigation";
+import { useGoldEnergy } from "../lib/energy-area";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Pencil, Trophy } from "lucide-react";
 import { useSetTarget, useTargets } from "../queries/sales";
@@ -35,6 +37,8 @@ export default function TargetsPage() {
   const [month, setMonth] = useState(thisMonth());
   const t = useTargets(month);
   const isAdmin = me.data?.role === "admin";
+  const gold = useGoldEnergy();
+  const canEdit = gold ? !!me.data?.permissions[goldModule("/metas")]?.edit : isAdmin;
   const [edit, setEdit] = useState<Row | null>(null);
   const [team, setTeam] = useState<number | null>(null);
   const teamIds = useTeamIds(isAdmin ? team : null, month);
@@ -79,7 +83,7 @@ export default function TargetsPage() {
                         <div className="flex items-center gap-2 font-medium">{r.sellerName}{i === 0 && r.achieved > 0 && rows.length > 1 && <Trophy size={13} className="text-amber" />}</div>
                         <div className="text-[11.5px] text-ink-3">{r.target ? `faltam ${Math.max(0, r.target - r.achieved)}` : "sem meta definida"}</div>
                       </div>
-                      {isAdmin && <button className="btn-icon" onClick={() => setEdit(r)}><Pencil size={14} /></button>}
+                      {canEdit && <button className="btn-icon" onClick={() => setEdit(r)}><Pencil size={14} /></button>}
                     </div>
                     <div className="relative mt-5 flex items-end justify-between">
                       <div>

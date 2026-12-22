@@ -1,3 +1,6 @@
+import { LeadDocumentLink } from "../components/lead-document-link";
+import { goldModule } from "../../shared/navigation";
+import { useGoldEnergy, useEnergyPath } from "../lib/energy-area";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearch } from "wouter";
 import { ArrowRight, CalendarClock, CheckCircle2, ClipboardList, FileText, MessageSquarePlus, Paperclip, Pencil, Plus, Trash2, Upload, UserPlus } from "lucide-react";
@@ -69,7 +72,7 @@ const problemOf = (k: string | null | undefined) => PROBLEM_TYPES.find((x) => x.
 
 /** Campos da lead: o formulário do serviço escolhido, sem os campos da venda. */
 function leadForm(service: string, custom: { name: string; scopes: string[] }[] | undefined, removed: string[], renamed: Record<string, string>) {
-  return (getSaleForm(service) ?? [])
+  return (getSaleForm(service, gold) ?? [])
     .filter((f) => !SALE_ONLY.has(f.key))
     .map((f) => withCustomSuppliers(f, custom, removed, renamed));
 }
@@ -140,7 +143,7 @@ function LeadFiles({ leadId }: { leadId: number }) {
             <li key={d.id} className="flex items-center gap-3 py-2">
               <FileText size={15} className="shrink-0 text-ink-3" />
               <div className="min-w-0 flex-1">
-                <a href={d.path} target="_blank" rel="noreferrer" className="block truncate text-[13px] font-medium hover:text-volt">{d.name}</a>
+                <LeadDocumentLink doc={d} className="block truncate text-[13px] font-medium hover:text-volt">{d.name}</LeadDocumentLink>
                 <div className="text-[11px] text-ink-3">
                   {DOC_KINDS.find((k) => k.key === d.kind)?.label ?? "Outro"} · {fmtSize(Number(d.size))} · {fmtDate(d.createdAt)}
                 </div>
@@ -423,9 +426,9 @@ function LeadReports({ lead, canEdit }: { lead: Lead; canEdit: boolean }) {
                     <span className="inline-flex items-center gap-1"><CalendarClock size={12} /> Seguimento: {fmtDate(r.followUp)}</span>
                   )}
                   {docs.map((d) => (
-                    <a key={d.id} href={d.path} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-volt">
+                    <LeadDocumentLink key={d.id} doc={d} className="inline-flex items-center gap-1 hover:text-volt">
                       <Paperclip size={12} /> {d.name}
-                    </a>
+                    </LeadDocumentLink>
                   ))}
                   {canEdit && (
                     <button
@@ -459,6 +462,8 @@ function LeadReports({ lead, canEdit }: { lead: Lead; canEdit: boolean }) {
  * ------------------------------------------------------------------ */
 
 function LeadForm({ initial, onClose, canEdit }: { initial: Lead | null; onClose: () => void; canEdit: boolean }) {
+  const gold = useGoldEnergy();
+  const energyPath = useEnergyPath();
   const me = useMe();
   const emps = useEmployeeOptions();
   const save = useSaveLead();
@@ -615,8 +620,8 @@ function AdvanceModal({ lead, onClose }: { lead: Lead | null; onClose: () => voi
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Link href="/clientes" className="btn btn-ghost">Ver em Clientes</Link>
-            <Link href={`/venda/${done.saleId}`} className="btn btn-primary">Abrir a venda <ArrowRight size={15} /></Link>
+            <Link href={energyPath("/clientes")} className="btn btn-ghost">Ver em Clientes</Link>
+            <Link href={energyPath(`/venda/${done.saleId}`)} className="btn btn-primary">Abrir a venda <ArrowRight size={15} /></Link>
           </div>
         </div>
       ) : (
@@ -662,9 +667,10 @@ function AdvanceModal({ lead, onClose }: { lead: Lead | null; onClose: () => voi
  * ------------------------------------------------------------------ */
 
 export default function ClientesATratarPage() {
+  const gold = useGoldEnergy();
   const me = useMe();
   const leads = useLeads();
-  const canEdit = me.data?.permissions?.["clientes-a-tratar"]?.edit ?? false;
+  const canEdit = me.data?.permissions?.[gold ? goldModule("/clientes-a-tratar") : "clientes-a-tratar"]?.edit ?? false;
   const isAdmin = me.data?.role === "admin" || me.data?.role === "diretor";
   const [q, setQ] = useState("");
   const [stage, setStage] = useState<"todas" | Stage>("todas");

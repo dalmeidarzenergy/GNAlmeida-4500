@@ -1,3 +1,5 @@
+import { goldModule } from "../../shared/navigation";
+import { useEnergyPath, useGoldEnergy } from "../lib/energy-area";
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ShieldAlert, BellOff, BellRing } from "lucide-react";
 import { Link } from "wouter";
@@ -36,6 +38,8 @@ const PAGE_SIZE = 20;
 const MUTABLE_ROLES = new Set(["admin", "diretor", "backoffice"]);
 
 export default function VtvStatusPage() {
+  const energyPath = useEnergyPath();
+  const gold = useGoldEnergy();
   const me = useMe();
   const orders = useOrders();
   const toggleAlerts = useToggleAlerts();
@@ -46,7 +50,7 @@ export default function VtvStatusPage() {
   const [page, setPage] = useState(1);
 
   const role = me.data?.role ?? "";
-  const canMute = MUTABLE_ROLES.has(role);
+  const canMute = !gold && MUTABLE_ROLES.has(role);
 
   const relevant = useMemo(
     () =>
@@ -173,14 +177,14 @@ export default function VtvStatusPage() {
                   const grave = entries.some((e) => isGrave(e.status));
                   const c = SALE_STATUS[o.status]?.color ?? "var(--ink-3)";
                   const muted = o.alertsDisabled;
-                  const canToggleReady = canMute || (role === "vendedor" && me.data?.employeeId != null && me.data.employeeId === o.sellerId);
+                  const canToggleReady = gold ? !!me.data?.permissions[goldModule("/vendas")]?.edit : canMute || (role === "vendedor" && me.data?.employeeId != null && me.data.employeeId === o.sellerId);
                   return (
                     <tr key={o.id} className={muted ? "opacity-60" : undefined} style={grave ? { background: "color-mix(in srgb, var(--danger) 10%, transparent)", boxShadow: "inset 3px 0 0 var(--danger)" } : undefined}>
                       <td className="w-10">
                         <input
                           type="checkbox"
                           aria-label={`Marcar ${o.number} pronta a tratar`}
-                          title={canToggleReady ? (o.ready ? "Venda marcada como tratável agora" : "Marcar venda como tratável agora (notifica administração)") : "Só o comercial desta venda a pode marcar"}
+                          title={canToggleReady ? (o.ready ? "Venda marcada como tratável agora" : gold ? "Marcar venda como tratável agora" : "Marcar venda como tratável agora (notifica administração)") : "Só o comercial desta venda a pode marcar"}
                           checked={o.ready}
                           disabled={!canToggleReady}
                           onChange={() => setReady.mutate({ id: o.id, ready: !o.ready })}
@@ -217,7 +221,7 @@ export default function VtvStatusPage() {
                       <td className="w-40 whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           {headerBtn(o)}
-                          <Link href={`/venda/${o.id}?from=/estado-vtv`} className="btn btn-ghost h-8 text-[12px]">Abrir</Link>
+                          <Link href={energyPath(`/venda/${o.id}?from=${energyPath("/estado-vtv")}`)} className="btn btn-ghost h-8 text-[12px]">Abrir</Link>
                         </div>
                       </td>
                     </tr>

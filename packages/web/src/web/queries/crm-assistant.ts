@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { client, orpc } from "../lib/api";
 
-export const useCrmAppearance = () => useQuery(orpc.crmAssistant.appearance.queryOptions({ staleTime: 30_000, retry: false }));
+export const useCrmAppearance = (enabled = true) => useQuery(orpc.crmAssistant.appearance.queryOptions({ staleTime: 30_000, retry: false, enabled }));
 export const useCrmChat = () => useMutation(orpc.crmAssistant.chat.mutationOptions());
 // Evita que o cache de mutações conserve os bytes dos ficheiros após o pedido.
 export const analyzeCrmFiles = client.crmAssistant.attachments;
