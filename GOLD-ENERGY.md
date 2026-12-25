@@ -22,3 +22,6 @@ TEST_CRM_SCHEMA=$(find "$ddl_dir" -maxdepth 1 -name '*.sql' -print -quit) \
 ```
 
 Os testes verificam o menu e as rotas, o arranque vazio, o acesso anónimo, as permissões, a numeração, a filtragem, a leitura das metas existentes, a importação e a igualdade do resultado do Painel Geral antes e depois da criação de registos Gold Energy.
+### Vendas LUZ
+
+CONVERTIDO conta como venda efetiva; os estados históricos, incluindo Em Fornecimento, não são migrados. O formulário e os novos estados são exclusivos de Gold Energy → Vendas → LUZ. Não requer migração.

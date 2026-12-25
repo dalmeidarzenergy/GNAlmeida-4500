@@ -9,7 +9,7 @@ import { useCampaigns, campaignState } from "../queries/campaigns";
 import { useCustomSuppliers, useSupplierOverrides } from "../queries/suppliers";
 import { errMsg } from "../lib/format";
 import { StatusHistory } from "./status-history";
-import { CAMPAIGN_FIELDS, SERVICES, SUPPLIER, clientTypeFromNif, fieldOptions, getSaleForm, validateDetails, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
+import { CAMPAIGN_FIELDS, SERVICES, SUPPLIER, clientTypeFromNif, fieldOptions, getSaleForm, isGoldLuz, validateDetails, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
 import { CONCELHOS } from "../../api/shared/concelhos";
 
 const IBER = "#4ade80";
@@ -150,6 +150,7 @@ function ServicePicker({ onPick }: { onPick: (s: string) => void }) {
 export type SaleInitial = {
   id: number;
   service: string | null;
+  status: string;
   details: Details | null;
   clientName: string;
   clientNif: string | null;
@@ -158,12 +159,13 @@ export type SaleInitial = {
   sellerName: string | null;
 };
 
-function initialValues(fields: FieldDef[], initial?: SaleInitial | null): Details {
+function initialValues(fields: FieldDef[], initial?: SaleInitial | null, goldLuz = false): Details {
   const d: Details = { ...initial?.details };
   if (initial) {
     d.name = initial.clientName;
     d.nif = initial.clientNif ?? "";
     d.contact = initial.clientPhone ?? "";
+    if (goldLuz && initial.service === "LUZ") d.saleStatus = initial.status;
   }
   for (const f of fields) if (d[f.key] === undefined && f.kind === "select" && f.default) d[f.key] = f.default;
   return d;
@@ -195,7 +197,9 @@ export function SaleForm({ initial, onClose, isAdmin }: { initial?: SaleInitial 
   const form = (getSaleForm(service, gold) ?? []).map((f) =>
     withCustomSuppliers(f, customSuppliers, removedSuppliers, renamedSuppliers),
   );
-  const d = values ?? initialValues(form, initial);
+  const goldLuz = isGoldLuz(service, gold);
+  const d = values ?? initialValues(form, initial, goldLuz);
+  const ownerLabel = goldLuz ? "Vendedor" : "Gestor do cliente";
   // So funcionarios ativos podem receber vendas: suspensos e inativos ficam de fora.
   const managers = (emps.data ?? []).filter((x) => x.status === "ativo");
   const selectedOwner = gold && !managers.some((row) => row.id === ownerId) ? null : ownerId;
@@ -233,9 +237,10 @@ export function SaleForm({ initial, onClose, isAdmin }: { initial?: SaleInitial 
     <form onSubmit={async (e) => {
       e.preventDefault();
       setError(null);
-      const msg = validateDetails(form, d);
+      const validation = goldLuz && initial?.service === "LUZ" && d.saleStatus === initial.status ? { ...d, saleStatus: null } : d;
+      const msg = validateDetails(form, validation);
       if (msg) return setError(msg);
-      if (canAssign && !selectedOwner) return setError("Atribua o gestor do cliente.");
+      if (canAssign && !selectedOwner) return setError(goldLuz ? "Selecione o vendedor." : "Atribua o gestor do cliente.");
       try {
         const payload = { service, details: d, ownerId: gold && !canAssign ? undefined : selectedOwner };
         if (initial) await save.update.mutateAsync({ ...payload, id: initial.id });
@@ -270,7 +275,7 @@ export function SaleForm({ initial, onClose, isAdmin }: { initial?: SaleInitial 
           }
           // A caixa W2L aparece ao lado do campo de Data de Assinatura. Quando
           // ativa, os campos da leed aparecem logo a seguir (antes dos campos seguintes).
-          if (def.key === "signatureDate") {
+          if (def.key === "signatureDate" && !goldLuz) {
             const w2lFields = form.filter(f => f.key === "leedNumber" || f.key === "leedCreatedAt" || f.key === "leedStatus" || f.key === "w2lCallDate");
             return (
               <Fragment key={def.key}>
@@ -309,15 +314,15 @@ export function SaleForm({ initial, onClose, isAdmin }: { initial?: SaleInitial 
         })}
         <div className="rounded-[12px] border border-line bg-bg p-4 sm:col-span-2">
           {canAssign ? (
-            <Field label="Gestor do cliente *">
-              <select aria-label="Gestor do cliente" className="input" value={selectedOwner ?? ""} required onChange={(e) => setOwnerId(e.target.value ? Number(e.target.value) : null)}>
-                <option value="">Selecione o gestor…</option>
+            <Field label={`${ownerLabel} *`}>
+              <select aria-label={ownerLabel} className="input" value={selectedOwner ?? ""} required onChange={(e) => setOwnerId(e.target.value ? Number(e.target.value) : null)}>
+                <option value="">{goldLuz ? "Selecione o vendedor…" : "Selecione o gestor…"}</option>
                 {managers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
               </select>
             </Field>
           ) : (
             <div className="text-[12.5px] text-ink-2">
-              <span className="label-mono mb-1 block">Gestor do cliente</span>
+              <span className="label-mono mb-1 block">{ownerLabel}</span>
               {initial?.sellerName ?? "Atribuído automaticamente a si"}
             </div>
           )}

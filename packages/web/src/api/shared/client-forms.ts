@@ -219,8 +219,31 @@ export const BASE_SALE_FORM: FieldDef[] = [
   { key: "notes", label: "Observações", kind: "textarea", full: true },
 ];
 
+export const GOLD_LUZ_CONVERTED = "CONVERTIDO";
+export const GOLD_LUZ_NOT_CONVERTED = "NÃO CONVERTIDO";
+export const GOLD_LUZ_STATUSES = [GOLD_LUZ_CONVERTED, GOLD_LUZ_NOT_CONVERTED];
+export const GOLD_SALE_COUNTED = [...SALE_COUNTED, GOLD_LUZ_CONVERTED];
+export const isGoldLuz = (service?: string | null, gold = false) => gold && service === "LUZ";
+
+export const GOLD_LUZ_FORM: FieldDef[] = [
+  { key: "contractNumber", label: "Nº Contrato", kind: "text" },
+  { key: "signatureDate", label: "Data do Contrato", kind: "date" },
+  { key: "name", label: "Nome do Cliente", kind: "text", required: true, full: true },
+  { key: "nif", label: "NIF", kind: "text", required: true, pattern: "\\d{9}", patternHint: "9 dígitos" },
+  { key: "contact", label: "Contacto", kind: "tel", required: true },
+  { key: "ncStatus", label: "Estado do NC", kind: "select", options: ["OK OK", "OK NOK", "NOK NOK"] },
+  { key: "address", label: "Morada", kind: "text", full: true },
+  { key: "cpe", label: "CPE", kind: "text", required: true, pattern: "PT\\d{16}[A-Z]{2}", patternHint: "PT + 16 dígitos + 2 letras" },
+  { key: "power", label: "Potência", kind: "select", options: POWERS_KVA },
+  { key: "ddc", label: "DDC", kind: "yesno" },
+  { key: "fe", label: "FE", kind: "yesno" },
+  { key: "saleStatus", label: "Estado", kind: "select", options: GOLD_LUZ_STATUSES, default: GOLD_LUZ_NOT_CONVERTED },
+  { key: "notes", label: "Observações", kind: "textarea", full: true },
+];
+
 export function getSaleForm(service?: string | null, gold = false) {
   if (!service || !SERVICE_LABELS.includes(service)) return null;
+  if (isGoldLuz(service, gold)) return GOLD_LUZ_FORM;
   const form = SALE_FORMS[service] ?? BASE_SALE_FORM;
   return gold ? form.filter((field) => !Object.hasOwn(CAMPAIGN_FIELDS, field.key)) : form;
 }

@@ -1,3 +1,4 @@
+import { useGoldEnergy } from "../lib/energy-area";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -50,8 +51,9 @@ function downloadCsv(name: string, rows: (string | number)[][]) {
 }
 
 function MetricTable({ periods, labels }: { periods: MonthSummary[]; labels: string[] }) {
+  const gold = useGoldEnergy();
   const rows: { label: string; get: (s: MonthSummary) => number | null; fmt: (v: number | null) => string }[] = [
-    { label: "Em Fornecimento", get: (s) => s.orders, fmt: (v) => (v == null ? "—" : String(v)) },
+    { label: gold ? "Vendas efetivas" : "Em Fornecimento", get: (s) => s.orders, fmt: (v) => (v == null ? "—" : String(v)) },
     { label: "Vendas registadas", get: (s) => s.registered, fmt: (v) => (v == null ? "—" : String(v)) },
     { label: "Taxa de sucesso", get: (s) => s.success, fmt: pct },
     { label: "Taxa de DDC", get: (s) => s.quality.ddc.rate, fmt: pct },
@@ -332,6 +334,7 @@ function LocalView({ d, period }: { d: NonNullable<ReturnType<typeof useCompare>
 }
 
 export default function ComparisonPage() {
+  const gold = useGoldEnergy();
   const me = useMe();
   const isAdmin = me.data?.role === "admin" || me.data?.role === "rh";
   const [dim, setDim] = useState<"meses" | "anos" | "equipas" | "vendedores" | "comercializador" | "local">("meses");
@@ -373,7 +376,7 @@ export default function ComparisonPage() {
           {showMonthsFilter && <span className="text-[12.5px] text-ink-3">{periodLabel}</span>}
         </div>
         {d && (
-          <button className="btn btn-ghost" onClick={() => downloadCsv(`comparativo-${dim}-${month}.csv`, dim === "anos" ? [["Mês", `${d.years.current.year}`, `${d.years.previous.year}`], ...d.years.current.byMonth.map((m, i) => [fmtMonth(m.month, true), m.orders, d.years.previous.byMonth[i]?.orders ?? 0])] : dim === "equipas" ? [["Equipa", "Vendas", "Elementos"], ...d.teams.map((t) => [t.teamName, t.orders, t.memberCount])] : dim === "vendedores" ? [["Vendedor", "Vendas", "Faturação"], ...d.sellers.map((s) => [s.name, s.orders, s.total])] : dim === "comercializador" ? [["Comercializador", "Vendas", "%"], ...d.suppliers.map((s) => [s.name, s.count, Math.round(s.share * 100)])] : dim === "local" ? [["Distrito", "Vendas"], ...d.districts.map((x) => [x.name, x.orders])] : [["Métrica", "Mês", "Mês anterior", "Homólogo"], ["Em Fornecimento", d.months.ref.orders, d.months.prev.orders, d.months.lastYear.orders]])}>
+          <button className="btn btn-ghost" onClick={() => downloadCsv(`comparativo-${dim}-${month}.csv`, dim === "anos" ? [["Mês", `${d.years.current.year}`, `${d.years.previous.year}`], ...d.years.current.byMonth.map((m, i) => [fmtMonth(m.month, true), m.orders, d.years.previous.byMonth[i]?.orders ?? 0])] : dim === "equipas" ? [["Equipa", "Vendas", "Elementos"], ...d.teams.map((t) => [t.teamName, t.orders, t.memberCount])] : dim === "vendedores" ? [["Vendedor", "Vendas", "Faturação"], ...d.sellers.map((s) => [s.name, s.orders, s.total])] : dim === "comercializador" ? [["Comercializador", "Vendas", "%"], ...d.suppliers.map((s) => [s.name, s.count, Math.round(s.share * 100)])] : dim === "local" ? [["Distrito", "Vendas"], ...d.districts.map((x) => [x.name, x.orders])] : [["Métrica", "Mês", "Mês anterior", "Homólogo"], [gold ? "Vendas efetivas" : "Em Fornecimento", d.months.ref.orders, d.months.prev.orders, d.months.lastYear.orders]])}>
             <Download size={14} /> Exportar CSV
           </button>
         )}

@@ -1,3 +1,4 @@
+import { useGoldEnergy } from "../lib/energy-area";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { useHrReport, useSalesReport } from "../queries/reports";
@@ -41,6 +42,7 @@ function SalesReports({ month, sellerId, teamId, showPlace = true }: { month: st
   const [place, setPlace] = useState<Place>({ district: "", municipality: "" });
   const r = useSalesReport(Number(months), month, sellerId, services, teamId, place);
   const d = r.data;
+  const gold = useGoldEnergy();
   const where = place.municipality || place.district;
   const period = (months === "0" ? `Todos os meses até ${monthLabel(month)}` : months === "1" ? monthLabel(month) : `${months} meses até ${monthLabel(month)}`) + (where ? ` · ${where}` : "");
   return (
@@ -53,7 +55,7 @@ function SalesReports({ month, sellerId, teamId, showPlace = true }: { month: st
           <span className="text-[12.5px] text-ink-3">{period}</span>
         </div>
         {d && (
-          <button className="btn btn-ghost" onClick={() => downloadCsv(`vendas-${month}-${months === "0" ? "todos" : `${months}m`}.csv`, [["Mês", "Vendas em fornecimento"], ...d.byMonth.map((m) => [fmtMonth(m.month, true), m.orders]), [], ["Estado", "Vendas"], ...d.byStatus.map((x) => [SALE_STATUS[x.status]?.label ?? x.status, x.count])])}>
+          <button className="btn btn-ghost" onClick={() => downloadCsv(`vendas-${month}-${months === "0" ? "todos" : `${months}m`}.csv`, [["Mês", gold ? "Vendas efetivas" : "Vendas em fornecimento"], ...d.byMonth.map((m) => [fmtMonth(m.month, true), m.orders]), [], ["Estado", "Vendas"], ...d.byStatus.map((x) => [SALE_STATUS[x.status]?.label ?? x.status, x.count])])}>
             <Download size={14} /> Exportar CSV
           </button>
         )}
@@ -61,10 +63,10 @@ function SalesReports({ month, sellerId, teamId, showPlace = true }: { month: st
       {r.isLoading || !d ? <div className="skeleton h-96 rounded-[14px]" /> : (
         <>
           <div className="mb-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
-            <Stat label="Em Fornecimento" value={d.orders} accent="var(--volt)" />
+            <Stat label={gold ? "Vendas efetivas" : "Em Fornecimento"} value={d.orders} accent="var(--volt)" />
             <Stat delay={40} label="Vendas registadas" value={d.byStatus.reduce((s, x) => s + x.count, 0)} sub="todos os estados" />
-            <Stat delay={80} label="Taxa de sucesso" value={d.byStatus.length ? `${Math.round((d.orders / (d.byStatus.reduce((s, x) => s + x.count, 0) || 1)) * 100)}%` : "—"} sub="em fornecimento / registadas" />
-            <Stat delay={120} label="Clientes em fornecimento" value={d.topClients.length >= 8 ? "8+" : d.topClients.length} sub="no período" />
+            <Stat delay={80} label="Taxa de sucesso" value={d.byStatus.length ? `${Math.round((d.orders / (d.byStatus.reduce((s, x) => s + x.count, 0) || 1)) * 100)}%` : "—"} sub={gold ? "efetivas / registadas" : "em fornecimento / registadas"} />
+            <Stat delay={120} label={gold ? "Clientes com vendas efetivas" : "Clientes em fornecimento"} value={d.topClients.length >= 8 ? "8+" : d.topClients.length} sub="no período" />
           </div>
           <div className="mb-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
             <Stat delay={160} label="Taxa de DDC" value={pct(d.quality.ddc.rate)} sub={`${d.quality.ddc.hits} de ${d.quality.ddc.base} vendas com DDC`} />
@@ -101,7 +103,7 @@ function SalesReports({ month, sellerId, teamId, showPlace = true }: { month: st
             />
           </div>
           <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
-            <Panel eyebrow="Evolução" title="Vendas em fornecimento por mês"><TrendChart data={d.byMonth} dataKey="orders" money={false} height={280} /></Panel>
+            <Panel eyebrow="Evolução" title={gold ? "Vendas efetivas por mês" : "Vendas em fornecimento por mês"}><TrendChart data={d.byMonth} dataKey="orders" money={false} height={280} /></Panel>
             <Panel eyebrow="Pipeline" title="Vendas por estado">
               <Donut data={d.byStatus.map((s) => ({ name: SALE_STATUS[s.status]?.label ?? s.status, value: s.count, color: HEX[SALE_STATUS[s.status]?.color ?? ""] ?? "#666" }))} />
               <div className="mt-4 grid grid-cols-2 gap-2">

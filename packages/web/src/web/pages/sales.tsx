@@ -9,7 +9,7 @@ import { useMe } from "../queries/me";
 import { PageHeader, Modal, SearchBox, Empty, TableSkeleton, Tabs, Stat, Pagination } from "../components/ui/kit";
 import { SALE_STATUS } from "../lib/labels";
 import { errMsg, fmtDate } from "../lib/format";
-import { SALE_STATUS as STATUS_LIST } from "../../api/shared/client-forms";
+import { GOLD_LUZ_CONVERTED, GOLD_LUZ_NOT_CONVERTED, GOLD_LUZ_STATUSES, isGoldLuz, SALE_STATUS as STATUS_LIST } from "../../api/shared/client-forms";
 import { SaleForm } from "../components/sale-form";
 import { MonthYearFilter } from "../components/month-year-filter";
 import { EmployeeFilter } from "../components/employee-filter";
@@ -25,9 +25,10 @@ const GROUPS = {
   fornecimento: ["Em Fornecimento"],
   baixa: ["Pedido de Baixa", "Baixa"],
   anulado: ["Anulado"],
+  naoConvertido: [GOLD_LUZ_NOT_CONVERTED],
 } as const;
 type Group = keyof typeof GROUPS;
-const inGroup = (g: Group, status: string) => (GROUPS[g] as readonly string[]).includes(status);
+const inGroup = (g: Group, status: string, gold: boolean) => (gold && g === "fornecimento" && status === GOLD_LUZ_CONVERTED) || (GROUPS[g] as readonly string[]).includes(status);
 
 const statusColor = (s: string) => SALE_STATUS[s]?.color ?? "var(--ink-3)";
 
@@ -36,7 +37,7 @@ const gasStatus = (o: Order) => {
   return typeof v === "string" && v ? v : "Prospeção";
 };
 
-function StatusSelect({ value, onChange, label }: { value: string; onChange: (v: string) => void; label?: string }) {
+function StatusSelect({ value, onChange, label, options = STATUS_LIST }: { value: string; onChange: (v: string) => void; label?: string; options?: string[] }) {
   const c = statusColor(value);
   return (
     <div className="flex items-center gap-1.5">
@@ -48,8 +49,8 @@ function StatusSelect({ value, onChange, label }: { value: string; onChange: (v:
         className="cursor-pointer appearance-none rounded-full border bg-transparent px-2.5 py-[3px] text-[11.5px] font-medium outline-none"
         style={{ color: c, borderColor: `color-mix(in srgb, ${c} 30%, transparent)`, background: `color-mix(in srgb, ${c} 9%, transparent)` }}
       >
-        {!STATUS_LIST.includes(value) && <option value={value} className="bg-surface text-ink">{value}</option>}
-        {STATUS_LIST.map((s) => <option key={s} value={s} className="bg-surface text-ink">{s}</option>)}
+        {!options.includes(value) && <option value={value} className="bg-surface text-ink">{value}</option>}
+        {options.map((s) => <option key={s} value={s} className="bg-surface text-ink">{s}</option>)}
       </select>
     </div>
   );
@@ -91,13 +92,13 @@ export default function SalesPage() {
     const s = q.toLowerCase();
     return scoped.filter(
       (o) =>
-        (tab === "todas" || inGroup(tab, o.status)) &&
+        (tab === "todas" || inGroup(tab, o.status, gold)) &&
         (!s || o.number.toLowerCase().includes(s) || o.clientName.toLowerCase().includes(s) || (o.sellerName ?? "").toLowerCase().includes(s) || (o.clientNif ?? "").includes(s) || (o.service ?? "").toLowerCase().includes(s) || contractNo(o).includes(s)),
     );
-  }, [scoped, q, tab]);
+  }, [scoped, q, tab, gold]);
   useEffect(() => setPage(1), [q, tab, month, seller, team, services]);
   const paged = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const cnt = (g: "todas" | Group) => scoped.filter((o) => g === "todas" || inGroup(g, o.status)).length;
+  const cnt = (g: "todas" | Group) => scoped.filter((o) => g === "todas" || inGroup(g, o.status, gold)).length;
   const listIds = useMemo(() => paged.map((o) => o.id), [paged]);
   const sel = useSelection(listIds);
   const removeMany = useRemoveOrders();
@@ -120,7 +121,7 @@ export default function SalesPage() {
       </PageHeader>
 
       <div className="mb-5 grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <Stat delay={0} label="Em Fornecimento" value={cnt("fornecimento")} accent="var(--volt)" sub="vendas ativas" />
+        <Stat delay={0} label={gold ? "Vendas efetivas" : "Em Fornecimento"} value={cnt("fornecimento")} accent="var(--volt)" sub="vendas ativas" />
         <Stat delay={40} label="Em curso" value={cnt("curso")} accent="var(--sky)" sub="prospeção até pedido de fornecimento" />
         <Stat delay={80} label="Baixas" value={cnt("baixa")} accent="var(--amber)" sub="pedido de baixa e baixa" />
         <Stat delay={120} label="Anuladas" value={cnt("anulado")} accent="var(--danger)" sub="vendas anuladas" />
@@ -130,7 +131,8 @@ export default function SalesPage() {
         <Tabs value={tab} onChange={setTab} items={[
           { key: "todas", label: "Todas", count: cnt("todas") },
           { key: "curso", label: "Em curso", count: cnt("curso") },
-          { key: "fornecimento", label: "Em Fornecimento", count: cnt("fornecimento") },
+          { key: "fornecimento", label: gold ? "Vendas efetivas" : "Em Fornecimento", count: cnt("fornecimento") },
+          ...(gold ? [{ key: "naoConvertido" as const, label: "Não convertidas", count: cnt("naoConvertido") }] : []),
           { key: "baixa", label: "Baixas", count: cnt("baixa") },
           { key: "anulado", label: "Anuladas", count: cnt("anulado") },
         ]} />
@@ -169,7 +171,7 @@ export default function SalesPage() {
                           <StatusSelect label="Gás" value={gasStatus(o)} onChange={(v) => setStatus.mutate({ id: o.id, status: v, energy: "gas" })} />
                         </div>
                       ) : (
-                        <StatusSelect value={o.status} onChange={(v) => setStatus.mutate({ id: o.id, status: v })} />
+                        <StatusSelect value={o.status} options={isGoldLuz(o.service, gold) ? GOLD_LUZ_STATUSES : STATUS_LIST} onChange={(v) => setStatus.mutate({ id: o.id, status: v })} />
                       )}
                     </td>
                     <td className="w-20 whitespace-nowrap">

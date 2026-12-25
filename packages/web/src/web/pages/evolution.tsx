@@ -1,3 +1,4 @@
+import { useGoldEnergy } from "../lib/energy-area";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { useEvolution, type Granularity } from "../queries/reports";
@@ -42,6 +43,9 @@ export default function EvolutionPage() {
   const [cumulative, setCumulative] = useState(false);
   const r = useEvolution(gran, month, isAdmin ? seller : null, services, isAdmin ? team : null);
   const d = r.data;
+  const gold = useGoldEnergy();
+  const effectiveLabel = gold ? "Vendas efetivas" : "Em Fornecimento";
+  const rateLabel = gold ? "Taxa de vendas efetivas" : "Taxa em Fornecimento";
   const g = GRAN[gran];
   const rows = d ? [...d.series].reverse() : [];
   // Num mes fechado a meta compara-se com o fecho real; nos restantes, com a previsao.
@@ -65,7 +69,7 @@ export default function EvolutionPage() {
           <button
             className="btn btn-ghost"
             onClick={() => downloadCsv(`evolucao-${gran}-${month}.csv`, [
-              [g.col, "Inseridas", "Em Fornecimento", "Baixas", "Taxa em Fornecimento", "Taxa de Baixas", "Acum. baixas"],
+              [g.col, "Inseridas", effectiveLabel, "Baixas", rateLabel, "Taxa de Baixas", "Acum. baixas"],
               ...d.series.map((x) => [x.label, x.inserted, x.supplied, x.baixas, pct(x.rate), taxaBaixas(x), x.cumBaixas]),
               ["Total", d.inserted, d.supplied, d.baixas, pct(d.rate), taxaBaixas(d), d.baixas],
             ])}
@@ -79,8 +83,8 @@ export default function EvolutionPage() {
         <>
           <div className="mb-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
             <Stat label="Vendas inseridas" value={d.inserted} accent="var(--sky)" sub={`média ${dec(d.avgInserted)} / ${g.avgUnit}`} />
-            <Stat delay={40} label="Em Fornecimento" value={d.supplied} accent="var(--volt)" sub={`média ${dec(d.avgSupplied)} / ${g.avgUnit}`} />
-            <Stat delay={80} label="Taxa em Fornecimento" value={pct(d.rate)} sub="em fornecimento / inseridas no período" />
+            <Stat delay={40} label={effectiveLabel} value={d.supplied} accent="var(--volt)" sub={`média ${dec(d.avgSupplied)} / ${g.avgUnit}`} />
+            <Stat delay={80} label={rateLabel} value={pct(d.rate)} sub={`${effectiveLabel.toLowerCase()} / inseridas no período`} />
             <Stat delay={120} label={`Melhor ${g.unit}`} value={d.best ? d.best.label : "—"} sub={d.best ? `${d.best.inserted} venda(s) inserida(s)` : "sem vendas"} />
           </div>
 
@@ -160,16 +164,16 @@ export default function EvolutionPage() {
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
               <div>
                 <div className="label-mono">Evolução {g.tab.toLowerCase()}</div>
-                <div className="mt-1 font-display text-[16px] font-semibold">Vendas inseridas, em fornecimento e baixas</div>
+                <div className="mt-1 font-display text-[16px] font-semibold">Vendas inseridas, {gold ? "efetivas" : "em fornecimento"} e baixas</div>
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px]">
                 <span className="flex items-center gap-1.5 text-ink-2"><span className="h-2.5 w-2.5 rounded-sm bg-sky/60" /> Inseridas</span>
-                <span className="flex items-center gap-1.5 text-ink-2"><span className="h-0.5 w-4 rounded bg-volt" /> Em Fornecimento</span>
+                <span className="flex items-center gap-1.5 text-ink-2"><span className="h-0.5 w-4 rounded bg-volt" /> {effectiveLabel}</span>
                 <span className="flex items-center gap-1.5 text-ink-2"><span className="w-4 border-t-2 border-dashed border-danger" /> Baixas</span>
                 <Tabs value={cumulative ? "acum" : "periodo"} onChange={(v) => setCumulative(v === "acum")} items={[{ key: "periodo", label: `Por ${g.unit}` }, { key: "acum", label: "Acumulado" }]} />
               </div>
             </div>
-            {d.inserted === 0 && d.supplied === 0 && d.baixas === 0 ? <Empty title="Sem vendas no período" /> : <EvolutionChart data={d.series} cumulative={cumulative} />}
+            {d.inserted === 0 && d.supplied === 0 && d.baixas === 0 ? <Empty title="Sem vendas no período" /> : <EvolutionChart data={d.series} cumulative={cumulative} suppliedLabel={effectiveLabel} rateLabel={rateLabel} />}
           </div>
 
           <div className="card rise overflow-hidden">
@@ -179,9 +183,9 @@ export default function EvolutionPage() {
                   <tr className="border-b border-line text-left">
                     <th className="label-mono px-5 py-3 font-normal">{g.col}</th>
                     <th className="label-mono px-5 py-3 text-right font-normal">Inseridas</th>
-                    <th className="label-mono px-5 py-3 text-right font-normal">Em Fornecimento</th>
+                    <th className="label-mono px-5 py-3 text-right font-normal">{effectiveLabel}</th>
                     <th className="label-mono px-5 py-3 text-right font-normal">Baixas</th>
-                    <th className="label-mono px-5 py-3 text-right font-normal">Taxa em Fornecimento</th>
+                    <th className="label-mono px-5 py-3 text-right font-normal">{rateLabel}</th>
                     <th className="label-mono px-5 py-3 text-right font-normal">Taxa de Baixas</th>
                     <th className="label-mono px-5 py-3 text-right font-normal">Acum. inseridas</th>
                     <th className="label-mono px-5 py-3 text-right font-normal">Acum. em fornec.</th>
@@ -207,7 +211,7 @@ export default function EvolutionPage() {
             </div>
           </div>
           <p className="mt-3 text-[12px] text-ink-3">
-            "Inseridas" contam pela data da venda. "Em Fornecimento" e "Baixas" contam pela data da última passagem ao respetivo estado, apenas para as vendas que aí permanecem. Cada taxa divide a contagem do respetivo estado pelas vendas inseridas no mesmo período; sem inseridas, mostra «—». Nas DUAL, conta o estado da luz. Com equipa escolhida, cada venda conta para a equipa onde o comercial estava na data da venda. Os dias úteis do ritmo são de segunda a sexta, sem feriados nacionais.
+            "Inseridas" contam pela data da venda. "{effectiveLabel}" e "Baixas" contam pela data da última passagem ao respetivo estado, apenas para as vendas que aí permanecem. Cada taxa divide a contagem do respetivo estado pelas vendas inseridas no mesmo período; sem inseridas, mostra «—». Nas DUAL, conta o estado da luz. Com equipa escolhida, cada venda conta para a equipa onde o comercial estava na data da venda. Os dias úteis do ritmo são de segunda a sexta, sem feriados nacionais.
           </p>
         </>
       )}

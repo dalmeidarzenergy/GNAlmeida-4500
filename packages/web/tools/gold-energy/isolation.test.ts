@@ -1,3 +1,5 @@
+import { getSaleForm } from "../../src/api/shared/client-forms";
+import { autoMap, prepareRow } from "../../src/web/lib/sale-import";
 import { afterAll, expect, test } from "bun:test";
 import { createClient } from "@libsql/client";
 import { createORPCClient } from "@orpc/client";
@@ -146,16 +148,21 @@ test("Gold migrations, authenticated CRM and dashboard are isolated from the gen
   expect(initial.hr).toBeNull();
   expect(await admin.gold.sales.clients.list()).toEqual([]);
   expect(await admin.gold.sales.orders.list()).toEqual([]);
-  const details = { name: "Gold fixture", nif: "123456789", contact: "910000001", w2l: true, signatureDate: "2026-12-11", saleStatus: "Em Fornecimento" };
+  const details = { name: "Gold fixture", nif: "123456789", contact: "910000001", cpe: "PT0002000000000000XX", signatureDate: "2026-12-11", saleStatus: "CONVERTIDO", ncStatus: "OK NOK", ddc: false };
   await expect(admin.gold.sales.orders.create({ ownerId: 1, service: "LUZ", details })).rejects.toMatchObject({ code: "BAD_REQUEST" });
   await expect(scoped.gold.sales.orders.create({ service: "LUZ", details })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(admin.gold.sales.orders.create({ ownerId: goldSeller, service: "LUZ", details: { ...details, cpe: null, w2l: true } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  await expect(admin.gold.sales.orders.create({ ownerId: goldSeller, service: "LUZ", details: { ...details, ncStatus: "OK" } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  await expect(admin.gold.sales.orders.create({ ownerId: goldSeller, service: "LUZ", details: { ...details, signatureDate: "2026-02-31" } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  await expect(admin.gold.sales.orders.create({ ownerId: goldSeller, service: "LUZ", details: { ...details, saleStatus: "Em Fornecimento" } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  await expect(admin.sales.orders.create({ ownerId: 1, service: "LUZ", details })).rejects.toMatchObject({ code: "BAD_REQUEST" });
   const sale = await admin.gold.sales.orders.create({ ownerId: goldSeller, service: "LUZ", details });
   expect(sale.number).toBe("GE-2026-0001");
   expect(sale.supplier).toBe("Gold Energy");
   expect((await admin.gold.sales.clients.list())[0]).toMatchObject({ name: "Gold fixture", saleCount: 1 });
   expect((await admin.sales.clients.list())[0]).toMatchObject({ name: "Iberdrola fixture", saleCount: 1 });
   expect((await admin.gold.sales.orders.list())[0]).toMatchObject({ clientName: "Gold fixture" });
-  expect((await admin.gold.sales.orders.history({ id: sale.id }))[0]?.status).toBe("Em Fornecimento");
+  expect((await admin.gold.sales.orders.history({ id: sale.id }))[0]?.status).toBe("CONVERTIDO");
   expect(await scoped.gold.sales.orders.list()).toEqual([]);
   await admin.operatorStaff.link({ userId: "scoped-fixture", employeeId: goldScoped, operator: "goldenergy" });
   await expect(scoped.gold.sales.orders.remove({ id: sale.id })).rejects.toMatchObject({ code: "NOT_FOUND" });
@@ -168,6 +175,14 @@ test("Gold migrations, authenticated CRM and dashboard are isolated from the gen
   const after = await admin.gold.reports.dashboard({ month });
   expect(after.sales?.monthTotal).toBe(1);
   expect(after.sales?.target).toBe(3);
+  expect((await admin.gold.reports.sales({ months: 1, month }))?.orders).toBe(1);
+  expect((await admin.gold.reports.compare({ month }))?.months.ref.orders).toBe(1);
+  const changeMonth = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Lisbon" }).slice(0, 7);
+  expect((await admin.gold.reports.evolution({ granularity: "dia", month: changeMonth }))?.supplied).toBe(1);
+  await expect(admin.gold.sales.orders.setStatus({ id: sale.id, status: "Control" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  await admin.gold.sales.orders.setStatus({ id: sale.id, status: "NÃO CONVERTIDO" });
+  expect((await admin.gold.reports.evolution({ granularity: "dia", month: changeMonth }))?.supplied).toBe(0);
+  await admin.gold.sales.orders.setStatus({ id: sale.id, status: "CONVERTIDO" });
   expect(await admin.reports.dashboard({ month })).toEqual(before);
   expect((await admin.gold.filtragem.run({ source: "crm" })).rows.map((row) => row.clientName)).toEqual(["Gold fixture"]);
   expect((await scoped.gold.filtragem.run({ source: "crm" })).total).toBe(0);
@@ -176,15 +191,22 @@ test("Gold migrations, authenticated CRM and dashboard are isolated from the gen
   await expect(admin.gold.sales.leads.reports.create({ leadId: 1, note: "Fixture report" })).rejects.toMatchObject({ code: "FORBIDDEN" });
   await expect(scoped.gold.sales.download({ id: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
   await expect(admin.gold.reports.medem({ month })).rejects.toMatchObject({ code: "FORBIDDEN" });
-  const imported = await admin.gold.sales.orders.importMany({ rows: [{ row: 1, sellerId: goldSeller, service: "LUZ", details: { ...details, nif: "234567890" } }] });
+  const imported = await admin.gold.sales.orders.importMany({ rows: [{ row: 1, sellerId: goldSeller, service: "LUZ", details: { ...details, nif: "234567890", cpe: "PT0002000000000001XX" } }] });
   expect(imported[0]).toMatchObject({ ok: true, number: "GE-2026-0002" });
   await sql.executeMultiple(references);
   expect((await sql.execute("SELECT number FROM gold_sales ORDER BY id")).rows).toMatchObject([{ number: "GE-2026-0001" }, { number: "GE-2026-0002" }]);
   await admin.operatorStaff.link({ userId: "scoped-fixture", employeeId: meoScoped, operator: "meo" });
   expect((await scoped.operatorStaff.goldOptions()).options.map((row) => row.id)).toEqual([goldScoped]);
   await expect(scoped.gold.sales.orders.create({ ownerId: goldSeller, service: "LUZ", details })).rejects.toMatchObject({ code: "FORBIDDEN" });
-  const ownGold = await scoped.gold.sales.orders.create({ service: "LUZ", details: { ...details, nif: "345678901" } });
+  const ownGold = await scoped.gold.sales.orders.create({ service: "LUZ", details: { ...details, nif: "345678901", saleStatus: null, cpe: "PT0002000000000002XX" } });
   expect(ownGold.sellerId).toBe(goldScoped);
+  expect(ownGold.status).toBe("NÃO CONVERTIDO");
+  await sql.execute({ sql: "UPDATE gold_sales SET status='Em Fornecimento', details=json_set(details, '$.oldSupplier', 'Histórico') WHERE id=?", args: [ownGold.id] });
+  await scoped.gold.sales.orders.update({ id: ownGold.id, service: "LUZ", details: { ...details, nif: "345678901", cpe: "PT0002000000000002XX", saleStatus: null, signatureDate: null } });
+  expect((await scoped.gold.sales.orders.list())[0]).toMatchObject({ status: "Em Fornecimento", date: "2026-12-11", details: { oldSupplier: "Histórico" } });
+  const historical = await admin.gold.sales.orders.importMany({ rows: [{ row: 1, sellerId: goldScoped, service: "LUZ", details: { ...details, nif: "345678901", cpe: "PT0002000000000002XX", saleStatus: "NÃO CONVERTIDO" }, defaulted: ["saleStatus"] }] });
+  expect(historical[0]).toMatchObject({ ok: true, updated: true });
+  expect((await scoped.gold.sales.orders.list())[0]?.status).toBe("Em Fornecimento");
   expect((await scoped.gold.sales.orders.list()).map((row) => row.id)).toEqual([ownGold.id]);
   expect((await admin.operatorStaff.account({ userId: "scoped-fixture" })).links).toHaveLength(2);
   await sql.execute({ sql: "UPDATE gold_sales SET seller_id=1 WHERE id=?", args: [sale.id] });
@@ -240,7 +262,7 @@ test("Gold migrations, authenticated CRM and dashboard are isolated from the gen
   await expect(scoped.gold.sales.orders.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
   await expect(scoped.gold.sales.orders.create({ service: "LUZ", details })).rejects.toMatchObject({ code: "FORBIDDEN" });
   expect(await admin.reports.dashboard({ month })).toEqual(before);
-  const nextIber = await admin.sales.orders.importMany({ rows: [{ row: 1, sellerId: 1, service: "LUZ", details: { ...details, name: "Iberdrola nova", nif: "456789012" } }] });
+  const nextIber = await admin.sales.orders.importMany({ rows: [{ row: 1, sellerId: 1, service: "LUZ", details: { ...details, name: "Iberdrola nova", nif: "456789012", w2l: true, saleStatus: "Em Fornecimento" } }] });
   expect(nextIber[0]).toMatchObject({ ok: true, number: "IB-2026-0002" });
   expect((await sql.execute("PRAGMA foreign_key_check")).rows).toEqual([]);
 }, 20000);
@@ -256,4 +278,14 @@ test("the reference migration rolls back on collisions", async () => {
     await db.executeMultiple(await migrationFile("iberdrola-sale-references"));
     expect((await db.execute("SELECT number FROM sales ORDER BY id")).rows.map((row) => row.number)).toEqual(["IB-2026-0001", "IB-2025-0123"]);
   } finally { db.close(); }
+});
+
+
+test("Gold LUZ tem o formulário da folha e reconhece os cabeçalhos na importação", () => {
+  const fields = getSaleForm("LUZ", true)!;
+  const headers = ["Nº Contrato", "Data do Contrato", "Nome do Cliente", "NIF", "Contacto", "Estado do NC", "Morada", "CPE", "Potência", "DDC", "FE", "Estado", "Observações", "Vendedor"];
+  expect(fields.map((field) => field.label)).toEqual(headers.slice(0, -1));
+  expect(fields.filter((field) => field.required).map((field) => field.key)).toEqual(["name", "nif", "contact", "cpe"]);
+  const row = prepareRow(["C-001", "2026-12-10", "Cliente", "123456789", "910000001", "OK NOK", "Rua A", "PT0002000000000000XX", "6,9", "Sim", "Não", "CONVERTIDO", "", "Vendedor Gold"], autoMap(headers, true), 2, { gold: true, defaultService: "auto", defaultSellerId: null, today: "2026-12-20", employees: [{ id: 9, name: "Vendedor Gold", status: "ativo" }] });
+  expect(row).toMatchObject({ error: null, service: "LUZ", seller: { id: 9 }, details: { signatureDate: "2026-12-10", ncStatus: "OK NOK", ddc: true, fe: false, saleStatus: "CONVERTIDO" } });
 });

@@ -31,6 +31,7 @@ function Delta({ cur, prev }: { cur: number; prev: number }) {
 
 export default function Dashboard() {
   const gold = useGoldEnergy();
+  const effectiveLabel = gold ? "Vendas efetivas" : "Em Fornecimento";
   const energyPath = useEnergyPath();
   const me = useMe();
   const goldEmployeeId = useGoldEmployeeId(gold);
@@ -96,7 +97,7 @@ export default function Dashboard() {
       {sales && !unlinked && (
         <>
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-            <Stat delay={0} label={allMonths ? "Em Fornecimento · histórico" : `Em Fornecimento · ${monthLabel(month)}`} value={sales.monthTotal} accent="var(--volt)" icon={<Zap size={16} />} sub={allMonths ? "todos os meses registados" : <Delta cur={sales.monthTotal} prev={sales.prevMonth} />} />
+            <Stat delay={0} label={`${effectiveLabel} · ${allMonths ? "histórico" : monthLabel(month)}`} value={sales.monthTotal} accent="var(--volt)" icon={<Zap size={16} />} sub={allMonths ? "todos os meses registados" : <Delta cur={sales.monthTotal} prev={sales.prevMonth} />} />
             <Stat
               delay={40}
               label={allMonths ? "Meta do mês (referência)" : "Meta do mês"}
@@ -114,7 +115,7 @@ export default function Dashboard() {
               }
             />
             <Stat delay={80} label={allMonths ? "Vendas registadas (histórico)" : "Vendas registadas (mês)"} value={sales.month.byStatus.reduce((s, x) => s + x.count, 0)} icon={<Receipt size={16} />} sub="todos os estados" />
-            <Stat delay={120} label={allMonths ? "Em Fornecimento (histórico)" : `Em Fornecimento (${aggLabel.toLowerCase()})`} value={sales.orders} icon={<ShoppingCart size={16} />} sub={allMonths ? "todos os meses registados" : `até ${monthLabel(month)}`} />
+            <Stat delay={120} label={`${effectiveLabel} (${allMonths ? "histórico" : aggLabel.toLowerCase()})`} value={sales.orders} icon={<ShoppingCart size={16} />} sub={allMonths ? "todos os meses registados" : `até ${monthLabel(month)}`} />
           </div>
 
           <div className="mt-4 grid min-w-0 gap-4 xl:grid-cols-[1.7fr_1fr] [&>*]:min-w-0">

@@ -95,3 +95,7 @@
 ### Funcionários por operador
 
 Manter a página e a ficha atuais na aba IBERDROLA. Usar navegação por abas com o mesmo estilo do CRM e uma tabela compacta nas restantes marcas, com formulário modal e estado vazio explícito. Em Utilizadores, mostrar as associações a fichas por operador num modal separado das permissões.
+
+### Gold Energy · Vendas LUZ
+
+Usar o formulário existente em duas colunas, com os campos na ordem da folha e Vendedor no fim. O estado de novos registos em branco é NÃO CONVERTIDO; nas edições, um estado em branco mantém o anterior.

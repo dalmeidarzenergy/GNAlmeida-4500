@@ -120,6 +120,7 @@ export default function SaleSummaryPage() {
               service: sale.service,
               details: sale.details ?? null,
               clientName: sale.clientName,
+              status: sale.status,
               clientNif: sale.clientNif ?? null,
               clientPhone: sale.clientPhone ?? null,
               sellerId: sale.sellerId ?? null,

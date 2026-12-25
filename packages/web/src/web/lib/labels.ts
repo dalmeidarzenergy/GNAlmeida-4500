@@ -46,6 +46,8 @@ export const STAGES = [
 ] as const;
 
 export const SALE_STATUS: Record<string, { label: string; color: string }> = {
+  CONVERTIDO: { label: "CONVERTIDO", color: "var(--volt)" },
+  "NÃO CONVERTIDO": { label: "NÃO CONVERTIDO", color: "var(--ink-2)" },
   "Em Fornecimento": { label: "Em Fornecimento", color: "var(--volt)" },
   "Pedido de Fornecimento": { label: "Pedido de Fornecimento", color: "var(--sky)" },
   Control: { label: "Control", color: "#a78bfa" },

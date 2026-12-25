@@ -1,4 +1,4 @@
-import { useEnergyPath } from "../lib/energy-area";
+import { useEnergyPath, useGoldEnergy } from "../lib/energy-area";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Download, FileSpreadsheet, Loader2, Upload, XCircle } from "lucide-react";
@@ -23,6 +23,7 @@ const cell = (v: unknown) => (v == null ? "" : String(v));
 
 export default function SalesImportPage() {
   const energyPath = useEnergyPath();
+  const gold = useGoldEnergy();
   const me = useMe();
   const emps = useEnergyStaff();
   const clients = useClients();
@@ -52,9 +53,9 @@ export default function SalesImportPage() {
 
   const prepared = useMemo<Prepared[]>(() => {
     if (!sheet) return [];
-    const opts = { defaultService, defaultSellerId, employees, today: todayLisbon(), customSuppliers, removedSuppliers, renamedSuppliers };
+    const opts = { defaultService, defaultSellerId, employees, today: todayLisbon(), gold, customSuppliers, removedSuppliers, renamedSuppliers };
     return sheet.rows.map((r, i) => prepareRow(r, mapping, sheet.lines[i], opts));
-  }, [sheet, mapping, defaultService, defaultSellerId, employees, customSuppliers, removedSuppliers, renamedSuppliers]);
+  }, [sheet, mapping, defaultService, defaultSellerId, employees, gold, customSuppliers, removedSuppliers, renamedSuppliers]);
 
   /**
    * Para cada linha, a venda que vai ser atualizada, com as mesmas regras da importação: a mais recente com o mesmo CPE ou CUI,
@@ -115,10 +116,10 @@ export default function SalesImportPage() {
       const s = await readWorkbook(f);
       if (!s.length) throw new Error("O ficheiro não tem dados (é preciso uma linha de cabeçalho com os nomes das colunas).");
       // Abre a folha com mais colunas reconhecidas.
-      const best = s.map((x, i) => [autoMap(x.headers).filter(Boolean).length, i]).sort((a, b) => b[0] - a[0])[0][1];
+      const best = s.map((x, i) => [autoMap(x.headers, gold).filter(Boolean).length, i]).sort((a, b) => b[0] - a[0])[0][1];
       setSheets(s);
       setSheetIdx(best);
-      setMapping(autoMap(s[best].headers));
+      setMapping(autoMap(s[best].headers, gold));
       setFileName(f.name);
       setView("todas");
     } catch (e) {
@@ -131,7 +132,7 @@ export default function SalesImportPage() {
 
   function pickSheet(i: number) {
     setSheetIdx(i);
-    setMapping(autoMap(sheets[i].headers));
+    setMapping(autoMap(sheets[i].headers, gold));
   }
 
   function setColumn(i: number, key: string | null) {
@@ -185,7 +186,7 @@ export default function SalesImportPage() {
   const header = (
     <PageHeader eyebrow="Vendas" title="Importar Excel">
       <Link href={energyPath("/vendas")} className="btn"><ArrowLeft size={15} /> Voltar às vendas</Link>
-      <button type="button" className="btn" onClick={() => downloadTemplate(customSuppliers, { removed: removedSuppliers, renamed: renamedSuppliers })}><Download size={15} /> Descarregar modelo</button>
+      <button type="button" className="btn" onClick={() => downloadTemplate(customSuppliers, { removed: removedSuppliers, renamed: renamedSuppliers }, gold)}><Download size={15} /> Descarregar modelo</button>
     </PageHeader>
   );
 
@@ -280,7 +281,7 @@ export default function SalesImportPage() {
                     </div>
                     <select aria-label={`Campo da coluna ${h}`} className="input mt-1.5 h-9 text-[12.5px]" value={mapping[i] ?? ""} onChange={(e) => setColumn(i, e.target.value || null)}>
                       <option value="">— Não importar —</option>
-                      {targets(customSuppliers, { removed: removedSuppliers, renamed: renamedSuppliers }).map((t) => <option key={t.key} value={t.key}>{t.label}{REQUIRED.includes(t.key) ? " *" : ""}</option>)}
+                      {targets(customSuppliers, { removed: removedSuppliers, renamed: renamedSuppliers }, gold).map((t) => <option key={t.key} value={t.key}>{t.label}{REQUIRED.includes(t.key) ? " *" : ""}</option>)}
                     </select>
                   </div>
                 );

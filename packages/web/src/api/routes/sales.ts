@@ -5,6 +5,10 @@ import { ORPCError } from "@orpc/server";
 import {
   CORE_MAP,
   DEFAULT_SALE_STATUS,
+  GOLD_LUZ_NOT_CONVERTED,
+  GOLD_LUZ_STATUSES,
+  GOLD_SALE_COUNTED,
+  isGoldLuz,
   SALE_COUNTED,
   SALE_STATUS,
   SERVICE_LABELS,
@@ -282,9 +286,9 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
     });
   }
 
-  const saleStatus = z.enum(SALE_STATUS as [string, ...string[]], { message: "Estado da venda inválido." });
-  const countedSql = sql.join(SALE_COUNTED.map((s) => sql`${s}`), sql`, `);
-  const COUNTED = SALE_COUNTED;
+  const saleStatus = z.enum(gold ? [...SALE_STATUS, ...GOLD_LUZ_STATUSES] : SALE_STATUS, { message: "Estado da venda inválido." });
+  const COUNTED = gold ? GOLD_SALE_COUNTED : SALE_COUNTED;
+  const countedSql = sql.join(COUNTED.map((s) => sql`${s}`), sql`, `);
 
   async function assertNifFree(nif: string, exceptId?: number) {
     const [dup] = await db.select({ id: clients.id, name: clients.name }).from(clients).where(eq(clients.nif, nif));
@@ -318,18 +322,28 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
    */
   async function saleFormWithCustom(service: string) {
     const base = getSaleForm(service, gold);
-    if (!base) return null;
+    if (!base || isGoldLuz(service, gold)) return base;
     const custom = await db.select({ name: supTbl.name, scopes: supTbl.scopes }).from(supTbl);
     return base.map((f) => withCustomSuppliers(f, custom));
   }
 
   /** Valida o formulário da venda e separa os dados do cliente (nome, NIF, contacto) dos dados da venda. */
-  function splitSaleForm(service: string, details: Details, customForm?: FieldDef[] | null) {
+  function splitSaleForm(service: string, details: Details, customForm?: FieldDef[] | null, previous?: { service: string | null; status: string; details: Details | null; date: string }) {
     const form = customForm ?? getSaleForm(service, gold);
     if (!form) throw new ORPCError("BAD_REQUEST", { message: "Serviço inválido." });
     const values: Details = { ...details };
+    const goldLuz = isGoldLuz(service, gold);
+    const previousLuz = goldLuz && previous?.service === service ? previous : undefined;
+    if (goldLuz) {
+      for (const key of Object.keys(CORE_MAP)) values[key] = typeof values[key] === "string" ? values[key].trim() : null;
+      if (previousLuz && values.saleStatus === previousLuz.status) delete values.saleStatus;
+      const date = values.signatureDate;
+      if (date != null && date !== "" && (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)) {
+        throw new ORPCError("BAD_REQUEST", { message: 'Data inválida em "Data do Contrato".' });
+      }
+    }
     // Leads W2L só precisam de nome, NIF e contacto — o resto é opcional.
-    if (values.w2l !== true) {
+    if (goldLuz || values.w2l !== true) {
       const err = validateDetails(form, values);
       if (err) throw new ORPCError("BAD_REQUEST", { message: err });
     }
@@ -342,26 +356,32 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
     // A caixa +AMIGO vive ao lado do campo de campanha, mas não é um campo do formulário.
     if (!gold) allowed.add("amigo");
     // A caixa W2L também vive ao lado do campo de campanha.
-    allowed.add("w2l");
+    if (!goldLuz) allowed.add("w2l");
     // Data para a chamada (W2L) — campo livre, não faz parte do formulário.
-    allowed.add("w2lCallDate");
+    if (!goldLuz) allowed.add("w2lCallDate");
     // Flag que indica que a lead W2L já foi avançada para Vendas.
-    allowed.add("w2lAdvanced");
+    if (!goldLuz) allowed.add("w2lAdvanced");
     // Motivo livre do KO (aparece só quando o Estado VTV é KO); mantém-se em qualquer serviço.
-    allowed.add("koReason");
+    if (!goldLuz) allowed.add("koReason");
     for (const k of Object.keys(values)) if (!allowed.has(k)) delete values[k];
     if (typeof values.amigo !== "boolean") delete values.amigo;
     if (typeof values.w2l !== "boolean") delete values.w2l;
     // Se W2L não está ativo, limpa os campos da leed
     if (!values.w2l) { delete values.leedNumber; delete values.leedCreatedAt; delete values.leedStatus; delete values.w2lCallDate; delete values.w2lAdvanced; }
-    const status = typeof values.saleStatus === "string" && SALE_STATUS.includes(values.saleStatus) ? values.saleStatus : DEFAULT_SALE_STATUS;
+    const statuses = goldLuz ? GOLD_LUZ_STATUSES : SALE_STATUS;
+    const status = typeof values.saleStatus === "string" && statuses.includes(values.saleStatus) ? values.saleStatus
+      : goldLuz ? previousLuz?.status ?? GOLD_LUZ_NOT_CONVERTED : DEFAULT_SALE_STATUS;
     values.saleStatus = status;
     if (service === "DUAL") {
       const g = values.saleStatusGas;
       values.saleStatusGas = typeof g === "string" && SALE_STATUS.includes(g) ? g : DEFAULT_SALE_STATUS;
     }
     const sig = values.signatureDate;
-    const date = typeof sig === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sig) ? sig : new Date().toISOString().slice(0, 10);
+    const date = typeof sig === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sig) ? sig : previousLuz?.date ?? new Date().toISOString().slice(0, 10);
+    // Preserva campos históricos que já não estão disponíveis no formulário.
+    if (previousLuz?.details) for (const [key, value] of Object.entries(previousLuz.details)) {
+      if (!allowed.has(key) && !Object.hasOwn(CORE_MAP, key)) values[key] = value;
+    }
     return { core: { name: core.name, nif: core.nif, phone: core.contact }, details: values, status, date };
   }
 
@@ -498,7 +518,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
         const [existing] = await db.select().from(salesTbl).where(where);
         if (!existing) throw new ORPCError("NOT_FOUND", { message: "Venda não encontrada" });
         const ownerId = await resolveCrmOwner(context, input.ownerId);
-        const { core, details, status, date } = splitSaleForm(input.service, input.details, await saleFormWithCustom(input.service));
+        const { core, details, status, date } = splitSaleForm(input.service, input.details, await saleFormWithCustom(input.service), existing);
         // Os dados principais do cliente editados na venda atualizam a ficha do cliente.
         const [c] = await db.select().from(clients).where(eq(clients.id, existing.clientId));
         if (c) {
@@ -522,6 +542,8 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
           const where = gold ? await saleWhere(context, input.id) : own ? and(eq(salesTbl.id, input.id), eq(salesTbl.sellerId, own)) : eq(salesTbl.id, input.id);
           const [sale] = await db.select({ details: salesTbl.details, service: salesTbl.service, status: salesTbl.status }).from(salesTbl).where(where);
           if (!sale) throw new ORPCError("NOT_FOUND", { message: "Venda não encontrada" });
+          const statuses = isGoldLuz(sale.service, gold) ? GOLD_LUZ_STATUSES : SALE_STATUS;
+          if (!statuses.includes(input.status)) throw new ORPCError("BAD_REQUEST", { message: "Estado inválido para este serviço." });
           if (input.energy === "gas") {
             if (sale.service !== "DUAL") throw new ORPCError("BAD_REQUEST", { message: "Só as vendas DUAL têm estado do gás." });
             await db.update(salesTbl).set({ details: { ...sale.details, saleStatusGas: input.status } }).where(where);
@@ -621,9 +643,10 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
             if (existing) {
               const defaulted = new Set(r.defaulted ?? []);
               raw = { ...existing.details };
+              if (isGoldLuz(service, gold) && existing.service === service) raw.saleStatus = existing.status;
               for (const [k, v] of Object.entries(r.details)) if (!(defaulted.has(k) && raw[k] != null && raw[k] !== "")) raw[k] = v;
             }
-            const { core, details, status, date: formDate } = splitSaleForm(service, raw, await saleFormWithCustom(service));
+            const { core, details, status, date: formDate } = splitSaleForm(service, raw, await saleFormWithCustom(service), existing);
             const date = existing && !details.signatureDate ? existing.date : formDate;
             const [found] = await db.select({ id: clients.id }).from(clients).where(eq(clients.nif, core.nif));
             const clientId = found?.id ?? (await db.insert(clients).values({ ...core, type: clientTypeFromNif(core.nif), ownerId: r.sellerId }).returning())[0].id;

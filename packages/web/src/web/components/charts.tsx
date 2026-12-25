@@ -89,11 +89,12 @@ type EvolutionPoint = {
   cumBaixas: number;
 };
 
-function EvolutionTip({ active, payload, label, cumulative }: {
+function EvolutionTip({ active, payload, label, cumulative, rateLabel }: {
   active?: boolean;
   payload?: readonly { dataKey?: string | number; color?: string; name?: string | number; value?: number; payload: EvolutionPoint }[];
   label?: string | number;
   cumulative: boolean;
+  rateLabel: string;
 }) {
   if (!active || !payload?.length) return null;
   const p = payload[0].payload;
@@ -110,7 +111,7 @@ function EvolutionTip({ active, payload, label, cumulative }: {
         </div>
       ))}
       <div className="num mt-1 border-t border-line pt-1 text-[11.5px] text-ink-3">
-        <div>Taxa em Fornecimento: {rate(cumulative ? p.cumSupplied : p.supplied)}</div>
+        <div>{rateLabel}: {rate(cumulative ? p.cumSupplied : p.supplied)}</div>
         <div>Taxa de Baixas: {rate(cumulative ? p.cumBaixas : p.baixas)}</div>
       </div>
     </div>
@@ -118,7 +119,7 @@ function EvolutionTip({ active, payload, label, cumulative }: {
 }
 
 /** Vendas inseridas, em fornecimento e baixas por período ou acumuladas. */
-export function EvolutionChart({ data, height = 320, cumulative = false }: { data: EvolutionPoint[]; height?: number; cumulative?: boolean }) {
+export function EvolutionChart({ data, height = 320, cumulative = false, suppliedLabel = "Em Fornecimento", rateLabel = "Taxa em Fornecimento" }: { data: EvolutionPoint[]; height?: number; cumulative?: boolean; suppliedLabel?: string; rateLabel?: string }) {
   const ins = cumulative ? "cumInserted" : "inserted";
   const sup = cumulative ? "cumSupplied" : "supplied";
   const baixas = cumulative ? "cumBaixas" : "baixas";
@@ -134,16 +135,16 @@ export function EvolutionChart({ data, height = 320, cumulative = false }: { dat
         <CartesianGrid stroke="#1f2420" vertical={false} />
         <XAxis dataKey="label" {...axis} interval="preserveStartEnd" minTickGap={14} />
         <YAxis {...axis} width={40} allowDecimals={false} />
-        <Tooltip content={<EvolutionTip cumulative={cumulative} />} cursor={{ fill: "rgba(255,255,255,0.03)" }} />
+        <Tooltip content={<EvolutionTip cumulative={cumulative} rateLabel={rateLabel} />} cursor={{ fill: "rgba(255,255,255,0.03)" }} />
         {cumulative ? (
           <Area type="linear" name="Inseridas" dataKey={ins} stroke="#38bdf8" strokeWidth={2} fill="rgba(56,189,248,0.10)" dot={false} />
         ) : (
           <Bar name="Inseridas" dataKey={ins} fill="#38bdf8" fillOpacity={0.55} radius={[5, 5, 0, 0]} maxBarSize={34} />
         )}
         {cumulative ? (
-          <Area type="linear" name="Em Fornecimento" dataKey={sup} stroke="#206a9f" strokeWidth={2.4} fill="url(#g-evo-sup)" dot={false} />
+          <Area type="linear" name={suppliedLabel} dataKey={sup} stroke="#206a9f" strokeWidth={2.4} fill="url(#g-evo-sup)" dot={false} />
         ) : (
-          <Line type="linear" name="Em Fornecimento" dataKey={sup} stroke="#206a9f" strokeWidth={2.4} dot={{ r: 3, fill: "#206a9f", stroke: "#0c0e0d", strokeWidth: 1.5 }} activeDot={{ r: 5 }} />
+          <Line type="linear" name={suppliedLabel} dataKey={sup} stroke="#206a9f" strokeWidth={2.4} dot={{ r: 3, fill: "#206a9f", stroke: "#0c0e0d", strokeWidth: 1.5 }} activeDot={{ r: 5 }} />
         )}
         <Line type="linear" name="Baixas" dataKey={baixas} stroke="var(--danger)" strokeWidth={2.4} strokeDasharray="5 4" dot={false} activeDot={{ r: 5 }} />
       </ComposedChart>

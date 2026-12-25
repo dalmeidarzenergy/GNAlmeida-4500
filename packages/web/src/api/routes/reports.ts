@@ -1,5 +1,5 @@
 import { iberdrolaStaff, isOperatorDirector, operatorEmployeeId } from "../shared/operator-staff";
-import { SALE_COUNTED, SERVICE_LABELS } from "../shared/client-forms";
+import { GOLD_LUZ_NOT_CONVERTED, GOLD_SALE_COUNTED, SALE_COUNTED, SERVICE_LABELS } from "../shared/client-forms";
 import { z } from "zod";
 import { and, eq, gte, inArray, lte, notInArray, sql } from "drizzle-orm";
 import { authed, requireView } from "../middleware/auth";
@@ -19,7 +19,7 @@ function createReports(tables: Pick<typeof goldCrmTables, "clients" | "sales" | 
   const reportView = (path: string) => gold ? requireView(goldModule(path)) : authed;
   const FORECAST_COUNTED = ["Em Fornecimento", "Control", "Em Processo", "Prospeção", "Pedido", "Pendente", "Lead", "Não Contactado", "Agendado", "Orçamento Enviado", "Negociação", "Fechado", "Contrato Enviado", "Em Instalação", "Ativado"];
   const FORECAST_EXCLUDED = ["Baixa", "Pedido de Baixa", "Anulado"];
-  const COUNTED = SALE_COUNTED;
+  const COUNTED = gold ? GOLD_SALE_COUNTED : SALE_COUNTED;
 
   /**
    * Previsao de fecho do mes: quantas vendas se estima que fiquem "Em Fornecimento"
@@ -39,7 +39,7 @@ function createReports(tables: Pick<typeof goldCrmTables, "clients" | "sales" | 
     const hist = await db
       .select({ data: sales.date, details: sales.details, entrou: sql<string>`min(${saleStatusHistory.changedOn})` })
       .from(sales)
-      .innerJoin(saleStatusHistory, and(eq(saleStatusHistory.saleId, sales.id), eq(saleStatusHistory.energy, "luz"), eq(saleStatusHistory.status, "Em Fornecimento")))
+      .innerJoin(saleStatusHistory, and(eq(saleStatusHistory.saleId, sales.id), eq(saleStatusHistory.energy, "luz"), inArray(saleStatusHistory.status, COUNTED)))
       .where(and(sellerWhere(scope), inArray(sales.service, services), inArray(sales.status, COUNTED)))
       .groupBy(sales.id);
     const dias: number[] = [];
@@ -69,7 +69,7 @@ function createReports(tables: Pick<typeof goldCrmTables, "clients" | "sales" | 
     const pendentes = await db
       .select({ data: sales.date, details: sales.details })
       .from(sales)
-      .where(and(sellerWhere(scope), inArray(sales.service, services), notInArray(sales.status, FORECAST_EXCLUDED), sql`${sales.status} <> 'Em Fornecimento'`));
+      .where(and(sellerWhere(scope), inArray(sales.service, services), notInArray(sales.status, FORECAST_EXCLUDED), notInArray(sales.status, COUNTED)));
 
     // Tempo tipico (mediana) entre a assinatura e a entrada em fornecimento, nas
     // vendas do mesmo ambito que ja fecharam. Exclui as absurdas (>1 ano).
@@ -476,7 +476,7 @@ function createReports(tables: Pick<typeof goldCrmTables, "clients" | "sales" | 
       .select({ on: sql<string>`max(${saleStatusHistory.changedOn})` })
       .from(saleStatusHistory)
       .innerJoin(sales, eq(sales.id, saleStatusHistory.saleId))
-      .where(and(eq(saleStatusHistory.energy, "luz"), inArray(saleStatusHistory.status, COUNTED), notInArray(sales.status, FORECAST_EXCLUDED), sellerWhere(scope), inArray(sales.service, services)))
+      .where(and(eq(saleStatusHistory.energy, "luz"), inArray(saleStatusHistory.status, COUNTED), notInArray(sales.status, gold ? [...FORECAST_EXCLUDED, GOLD_LUZ_NOT_CONVERTED] : FORECAST_EXCLUDED), sellerWhere(scope), inArray(sales.service, services)))
       .groupBy(saleStatusHistory.saleId);
     return rows.map((r) => r.on).filter((d) => d >= from && d <= to);
   }

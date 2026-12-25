@@ -3,7 +3,7 @@
  * para os campos do formulário da venda. Cada linha do Excel = uma venda, com os dados do cliente na mesma linha.
  */
 import { ALL_CONCELHOS } from "../../api/shared/concelhos";
-import { SALE_FORMS, SERVICE_LABELS, fieldOptions, getSaleForm, validateDetails, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
+import { GOLD_LUZ_FORM, GOLD_LUZ_STATUSES, SALE_FORMS, SERVICE_LABELS, fieldOptions, getSaleForm, validateDetails, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
 import type { CustomSupplier } from "../../api/shared/suppliers";
 
 /** Excecoes aos nomes de origem: escondidos e renomeados. */
@@ -25,8 +25,8 @@ const BASE_FIELDS: FieldDef[] = SALE_FORMS.DUAL;
  * o modelo Excel, as opções de correspondência e a conversão das células usam
  * exatamente as mesmas listas que o formulário de venda mostra.
  */
-export function allFields(custom?: CustomSupplier[], overrides?: SupplierOverrides): FieldDef[] {
-  return BASE_FIELDS.map((f) => withCustomSuppliers(f, custom, overrides?.removed, overrides?.renamed));
+export function allFields(custom?: CustomSupplier[], overrides?: SupplierOverrides, gold = false): FieldDef[] {
+  return (gold ? [...BASE_FIELDS, ...GOLD_LUZ_FORM.filter((f) => !BASE_FIELDS.some((base) => base.key === f.key))] : BASE_FIELDS).map((f) => withCustomSuppliers(f, custom, overrides?.removed, overrides?.renamed));
 }
 const ALL_FIELDS = BASE_FIELDS;
 
@@ -45,11 +45,11 @@ const TEMPLATE_LABEL: Record<string, string> = {
 export type Target = { key: string; label: string };
 
 /** Ordem das colunas do modelo e das opções de correspondência (com os comercializadores acrescentados). */
-export function targets(custom?: CustomSupplier[], overrides?: SupplierOverrides): Target[] {
+export function targets(custom?: CustomSupplier[], overrides?: SupplierOverrides, gold = false): Target[] {
   return [
     { key: "service", label: SPECIAL.service },
     { key: "seller", label: SPECIAL.seller },
-    ...allFields(custom, overrides).flatMap((f) => {
+    ...allFields(custom, overrides, gold).flatMap((f) => {
       const t = { key: f.key, label: TEMPLATE_LABEL[f.key] ?? f.label };
       return f.key === "saleStatusGas" ? [t, { key: "statusDate", label: SPECIAL.statusDate }] : [t];
     }),
@@ -112,17 +112,17 @@ for (const f of ALL_FIELDS) if (!aliasIndex.has(norm(f.label))) aliasIndex.set(n
 for (const [k, list] of Object.entries(ALIASES)) for (const a of list) if (!aliasIndex.has(norm(a))) aliasIndex.set(norm(a), k);
 
 /** Sugere o campo de cada coluna do Excel (cada campo só é usado uma vez). */
-export function autoMap(headers: string[]): (string | null)[] {
+export function autoMap(headers: string[], gold = false): (string | null)[] {
   const used = new Set<string>();
   return headers.map((h) => {
-    const key = aliasIndex.get(norm(h));
+    const key = (gold ? GOLD_LUZ_FORM.find((f) => norm(f.label) === norm(h))?.key : undefined) ?? aliasIndex.get(norm(h));
     if (!key || used.has(key)) return null;
     used.add(key);
     return key;
   });
 }
 
-export const labelOf = (key: string) => targetLabel.get(key) ?? key;
+export const labelOf = (key: string) => TARGETS.find((t) => t.key === key)?.label ?? GOLD_LUZ_FORM.find((f) => f.key === key)?.label ?? key;
 
 // ---------- Leitura do ficheiro ----------
 
@@ -282,7 +282,7 @@ export type Prepared = {
   defaulted: string[];
 };
 
-export type Options = { defaultService: string; defaultSellerId: number | null; employees: Employee[]; today: string; customSuppliers?: CustomSupplier[] };
+export type Options = { defaultService: string; defaultSellerId: number | null; employees: Employee[]; today: string; gold?: boolean; customSuppliers?: CustomSupplier[]; removedSuppliers?: string[]; renamedSuppliers?: Record<string, string> };
 
 /** Converte uma linha do Excel em venda e valida-a com as mesmas regras do formulário. */
 export function prepareRow(cells: unknown[], mapping: (string | null)[], rowNumber: number, opts: Options): Prepared {
@@ -310,7 +310,7 @@ export function prepareRow(cells: unknown[], mapping: (string | null)[], rowNumb
   if (!error && sellerRaw && !seller) error = `Vendedor "${sellerRaw}" não encontrado nos funcionários.`;
   if (!error && !seller) error = "Sem vendedor (escolha o vendedor por defeito).";
 
-  const form = (service ? (getSaleForm(service) ?? []) : []).map((f) => withCustomSuppliers(f, opts.customSuppliers, opts.removedSuppliers, opts.renamedSuppliers));
+  const form = (service ? (getSaleForm(service, opts.gold) ?? []) : []).map((f) => withCustomSuppliers(f, opts.customSuppliers, opts.removedSuppliers, opts.renamedSuppliers));
   const details: Details = {};
   const defaulted: string[] = [];
   // O distrito é convertido primeiro: as opções do concelho dependem dele.
@@ -351,7 +351,7 @@ export function prepareRow(cells: unknown[], mapping: (string | null)[], rowNumb
 // ---------- Modelo ----------
 
 /** Descarrega o modelo Excel com as colunas, um exemplo e os valores aceites. */
-export async function downloadTemplate(custom?: CustomSupplier[], overrides?: SupplierOverrides) {
+export async function downloadTemplate(custom?: CustomSupplier[], overrides?: SupplierOverrides, gold = false) {
   const XLSX = await import("xlsx");
   const example: Record<string, string> = {
     service: "LUZ",
@@ -375,20 +375,20 @@ export async function downloadTemplate(custom?: CustomSupplier[], overrides?: Su
     pel: "Não",
     consent: "Sim",
     vtvStatus: "Pendente",
-    saleStatus: "Prospeção",
+    saleStatus: gold ? GOLD_LUZ_STATUSES[1] : "Prospeção",
     statusDate: "",
     notes: "",
   };
-  const targetList = targets(custom, overrides);
+  const targetList = targets(custom, overrides, gold);
   const header = targetList.map((t) => t.label);
   const ws = XLSX.utils.aoa_to_sheet([header, targetList.map((t) => example[t.key] ?? "")]);
   ws["!cols"] = header.map((h) => ({ wch: Math.max(14, h.length + 2) }));
 
   const lists: [string, string[]][] = [
     ["Serviço", SERVICE_LABELS],
-    ...allFields(custom, overrides).filter((f) => f.kind === "select").map((f): [string, string[]] => [
+    ...allFields(custom, overrides, gold).filter((f) => f.kind === "select").map((f): [string, string[]] => [
       f.kind === "select" && f.optionsFrom ? "Concelho (da lista, conforme o distrito)" : (TEMPLATE_LABEL[f.key] ?? f.label),
-      f.kind === "select" && f.optionsFrom ? ALL_CONCELHOS : f.kind === "select" ? f.options : [],
+      f.kind === "select" && f.optionsFrom ? ALL_CONCELHOS : f.kind === "select" ? (gold && f.key === "saleStatus" ? [...GOLD_LUZ_STATUSES, ...f.options] : f.options) : [],
     ]),
     ["Sim / Não (DDC, FE, PEL, MGI, Consentimento)", ["Sim", "Não"]],
   ];
