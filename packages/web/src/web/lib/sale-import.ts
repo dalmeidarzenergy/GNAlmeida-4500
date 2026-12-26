@@ -3,7 +3,7 @@
  * para os campos do formulário da venda. Cada linha do Excel = uma venda, com os dados do cliente na mesma linha.
  */
 import { ALL_CONCELHOS } from "../../api/shared/concelhos";
-import { GOLD_LUZ_FORM, GOLD_LUZ_STATUSES, SALE_FORMS, SERVICE_LABELS, fieldOptions, getSaleForm, validateDetails, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
+import { GOLD_LUZ_FORM, GOLD_LUZ_STATUSES, SALE_FORMS, SERVICE_LABELS, getServiceLabels, fieldOptions, getSaleForm, validateDetails, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
 import type { CustomSupplier } from "../../api/shared/suppliers";
 
 /** Excecoes aos nomes de origem: escondidos e renomeados. */
@@ -294,7 +294,7 @@ export function prepareRow(cells: unknown[], mapping: (string | null)[], rowNumb
   let service = has("service") ? serviceFrom(raw.service) : null;
   let error: string | null = null;
   const warnings: string[] = [];
-  if (has("service") && !service) error = `Serviço "${cellText(raw.service)}" desconhecido (use LUZ, GÁS, DUAL ou SOLAR).`;
+  if (has("service") && !service) error = `Serviço "${cellText(raw.service)}" desconhecido (use ${getServiceLabels(opts.gold).join(", ")}).`;
   let serviceAuto = false;
   if (!service && !error) {
     if (opts.defaultService !== "auto") service = opts.defaultService;
@@ -302,6 +302,10 @@ export function prepareRow(cells: unknown[], mapping: (string | null)[], rowNumb
       service = has("cpe") && has("cui") ? "DUAL" : has("cui") ? "GÁS" : "LUZ";
       serviceAuto = true;
     }
+  }
+
+  if (service && !getServiceLabels(opts.gold).includes(service)) {
+    error = `Serviço "${service}" indisponível para este operador.`;
   }
 
   const sellerRaw = cellText(raw.seller);
@@ -385,7 +389,7 @@ export async function downloadTemplate(custom?: CustomSupplier[], overrides?: Su
   ws["!cols"] = header.map((h) => ({ wch: Math.max(14, h.length + 2) }));
 
   const lists: [string, string[]][] = [
-    ["Serviço", SERVICE_LABELS],
+    ["Serviço", getServiceLabels(gold)],
     ...allFields(custom, overrides, gold).filter((f) => f.kind === "select").map((f): [string, string[]] => [
       f.kind === "select" && f.optionsFrom ? "Concelho (da lista, conforme o distrito)" : (TEMPLATE_LABEL[f.key] ?? f.label),
       f.kind === "select" && f.optionsFrom ? ALL_CONCELHOS : f.kind === "select" ? (gold && f.key === "saleStatus" ? [...GOLD_LUZ_STATUSES, ...f.options] : f.options) : [],

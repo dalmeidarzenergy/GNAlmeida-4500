@@ -8,7 +8,7 @@ import { useEnergyStaff } from "../queries/operator-staff";
 import { useClients, useImportSales, useOrders } from "../queries/sales";
 import { useCustomSuppliers, useSupplierOverrides } from "../queries/suppliers";
 import { errMsg, fmtDate } from "../lib/format";
-import { SERVICE_LABELS } from "../../api/shared/client-forms";
+import { getServiceLabels } from "../../api/shared/client-forms";
 import { autoMap, toIsoDate, downloadTemplate, labelOf, prepareRow, readWorkbook, targets, type Prepared, type Sheet } from "../lib/sale-import";
 
 const CHUNK = 100;
@@ -297,7 +297,7 @@ export default function SalesImportPage() {
               <Field label={mapped.has("service") ? "Serviço quando a célula está vazia" : "Serviço das vendas"}>
                 <select aria-label="Serviço por defeito" className="input" value={defaultService} onChange={(e) => setDefaultService(e.target.value)}>
                   <option value="auto">Detetar pelo CPE / CUI (CPE = LUZ, CUI = GÁS, os dois = DUAL)</option>
-                  {SERVICE_LABELS.map((s) => <option key={s} value={s}>{s}</option>)}
+                  {getServiceLabels(gold).map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </Field>
               <Field label={mapped.has("seller") ? "Vendedor quando a célula está vazia" : "Vendedor das vendas"}>

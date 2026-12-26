@@ -1,6 +1,7 @@
 import { iberdrolaStaff, isOperatorDirector, operatorEmployeeId } from "../shared/operator-staff";
-import { GOLD_LUZ_NOT_CONVERTED, GOLD_SALE_COUNTED, SALE_COUNTED, SERVICE_LABELS } from "../shared/client-forms";
+import { GOLD_LUZ_NOT_CONVERTED, GOLD_SALE_COUNTED, SALE_COUNTED, getServiceLabels } from "../shared/client-forms";
 import { z } from "zod";
+import { crmServiceScope } from "../shared/crm-service-scope";
 import { and, eq, gte, inArray, lte, notInArray, sql } from "drizzle-orm";
 import { authed, requireView } from "../middleware/auth";
 import { db } from "../database";
@@ -138,7 +139,7 @@ function createReports(tables: Pick<typeof goldCrmTables, "clients" | "sales" | 
 
   /** Por defeito, os painéis, rankings e gráficos só contabilizam vendas LUZ e DUAL (MEDEM tem a sua própria aba). */
   const DEFAULT_SERVICES = ["LUZ", "DUAL"];
-  const servicesInput = z.array(z.enum(SERVICE_LABELS as [string, ...string[]])).min(1).optional();
+  const servicesInput = z.array(z.enum(getServiceLabels(gold) as [string, ...string[]])).min(1).optional();
 
   /**
    * Vendedor(es) a filtrar: um id, uma equipa ou todos (null).
@@ -152,9 +153,9 @@ function createReports(tables: Pick<typeof goldCrmTables, "clients" | "sales" | 
   }
 
   function sellerWhere(scope: SellerScope) {
-    if (scope == null) return undefined;
-    if (typeof scope === "number") return eq(sales.sellerId, scope);
-    return inTeamAtSaleDate(scope.teamId, scope.leaderId);
+    const seller = scope == null ? undefined : typeof scope === "number"
+      ? eq(sales.sellerId, scope) : inTeamAtSaleDate(scope.teamId, scope.leaderId);
+    return and(seller, crmServiceScope(gold, sales.service));
   }
 
   /** Ids de quem esteve na equipa em algum dia entre `from` e `to` (o chefe incluído). Usado nas metas. */
@@ -1051,4 +1052,5 @@ export const reports = {
     .input(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }))
     .handler(async ({ input }) => costCentersReport(input.month)),
 };
-export const goldReports = createReports(goldCrmTables, true);
+const { medem: _medem, ...goldReports } = createReports(goldCrmTables, true);
+export { goldReports };

@@ -9,7 +9,7 @@ import { useCampaigns, campaignState } from "../queries/campaigns";
 import { useCustomSuppliers, useSupplierOverrides } from "../queries/suppliers";
 import { errMsg } from "../lib/format";
 import { StatusHistory } from "./status-history";
-import { CAMPAIGN_FIELDS, SERVICES, SUPPLIER, clientTypeFromNif, fieldOptions, getSaleForm, isGoldLuz, validateDetails, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
+import { CAMPAIGN_FIELDS, getServices, SUPPLIER, clientTypeFromNif, fieldOptions, getSaleForm, isGoldLuz, validateDetails, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
 import { CONCELHOS } from "../../api/shared/concelhos";
 
 const IBER = "#4ade80";
@@ -129,7 +129,7 @@ function ServicePicker({ onPick }: { onPick: (s: string) => void }) {
         <span className="font-semibold text-ink">{gold ? "Gold Energy" : SUPPLIER}</span> — qual o serviço a aderir?
       </p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {SERVICES.map((s) => (
+        {getServices(gold).map((s) => (
           <button
             type="button"
             key={s.label}

@@ -9,7 +9,7 @@ import { useEmployeeOptions } from "../queries/hr";
 import { useMe } from "../queries/me";
 import { PageHeader, Modal, Field, SubmitRow, SearchBox, Empty, TableSkeleton, Tabs, Stat, Pill, Pagination, Avatar } from "../components/ui/kit";
 import { errMsg, fmtDate } from "../lib/format";
-import { SERVICES, SERVICE_LABELS, fieldOptions, getSaleForm, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
+import { getServices, fieldOptions, getSaleForm, withCustomSuppliers, type Details, type FieldDef } from "../../api/shared/client-forms";
 import { CONCELHOS } from "../../api/shared/concelhos";
 import { DynamicField } from "../components/sale-form";
 import { useCustomSuppliers, useSupplierOverrides } from "../queries/suppliers";
@@ -516,7 +516,7 @@ function LeadForm({ initial, onClose, canEdit }: { initial: Lead | null; onClose
       <div className="mb-4 grid gap-4 sm:grid-cols-2">
         <Field label="Serviço *">
           <select aria-label="Serviço" className="input" value={service} onChange={(e) => setService(e.target.value)}>
-            {SERVICES.map((s) => <option key={s.label} value={s.label}>{s.label} — {s.hint}</option>)}
+            {getServices(gold).map((s) => <option key={s.label} value={s.label}>{s.label} — {s.hint}</option>)}
           </select>
         </Field>
         <Field label="Estado">
@@ -828,6 +828,3 @@ export default function ClientesATratarPage() {
     </div>
   );
 }
-
-/** Serviços disponíveis numa lead (mantém a ordem do simulador/vendas). */
-export const LEAD_SERVICES = SERVICE_LABELS;

@@ -2,6 +2,8 @@
 
 Em **Energia → Gold Energy**, o **Painel Gold Energy** e as seis subabas usam um CRM independente: **Clientes** e **Vendas**, no grupo Vendas, e **Relatórios**, **Evolução**, **Comparativo** e **Filtragem**, no grupo Análise. Não inclui Apoio Comercial, Propostas, RH, campanhas Iberdrola, Autos, penalizações financeiras, comissões ou notificações automáticas. A atribuição de clientes e vendas, os filtros e os rankings usam as fichas GOLDENERGY de RH. Consulte [Funcionários por operador](FUNCIONARIOS-OPERADORES.md) para as associações de conta e a ordem completa das migrações.
 
+MEDEM é exclusivo da Iberdrola. A Gold Energy não permite inserir, editar ou importar vendas MEDEM. Eventuais vendas históricas MEDEM continuam na base de dados, mas não entram nas listagens, contagens, filtros ou correspondência de vendas na importação. Não é necessária migração.
+
 ## Instalação numa base CRM existente
 
 1. Faça uma cópia de segurança da base e valide primeiro numa cópia de teste.

@@ -1,4 +1,4 @@
-import { getSaleForm } from "../../src/api/shared/client-forms";
+import { getSaleForm, getServiceLabels } from "../../src/api/shared/client-forms";
 import { autoMap, prepareRow } from "../../src/web/lib/sale-import";
 import { afterAll, expect, test } from "bun:test";
 import { createClient } from "@libsql/client";
@@ -190,7 +190,16 @@ test("Gold migrations, authenticated CRM and dashboard are isolated from the gen
   await expect(admin.gold.sales.leads.create({ ownerId: 1, service: "LUZ", details })).rejects.toMatchObject({ code: "FORBIDDEN" });
   await expect(admin.gold.sales.leads.reports.create({ leadId: 1, note: "Fixture report" })).rejects.toMatchObject({ code: "FORBIDDEN" });
   await expect(scoped.gold.sales.download({ id: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
-  await expect(admin.gold.reports.medem({ month })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect(goldReports).not.toHaveProperty("medem");
+  const removedReport = await app.request("/api/rpc/gold/reports/medem", { method: "POST" });
+  expect(removedReport.status).toBe(404);
+  expect((await admin.reports.medem({ month }))?.orders).toBe(0);
+  await expect(admin.gold.reports.sales({ month, services: ["MEDEM"] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  await expect(admin.gold.filtragem.run({ source: "crm", services: ["MEDEM"] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  await expect(admin.gold.sales.orders.create({ ownerId: goldSeller, service: "MEDEM", details })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  await expect(admin.gold.sales.orders.update({ id: sale.id, ownerId: goldSeller, service: "MEDEM", details })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  const rejected = await admin.gold.sales.orders.importMany({ rows: [{ row: 1, sellerId: goldSeller, service: "MEDEM", serviceAuto: true, details }] });
+  expect(rejected[0]).toMatchObject({ ok: false, error: 'Serviço "MEDEM" indisponível para este operador.' });
   const imported = await admin.gold.sales.orders.importMany({ rows: [{ row: 1, sellerId: goldSeller, service: "LUZ", details: { ...details, nif: "234567890", cpe: "PT0002000000000001XX" } }] });
   expect(imported[0]).toMatchObject({ ok: true, number: "GE-2026-0002" });
   await sql.executeMultiple(references);
@@ -217,6 +226,23 @@ test("Gold migrations, authenticated CRM and dashboard are isolated from the gen
   await admin.gold.sales.orders.update({ id: sale.id, ownerId: goldScoped, service: "LUZ", details });
   expect((await scoped.gold.sales.orders.list()).map((row) => row.id).sort()).toEqual([sale.id, ownGold.id]);
 
+
+  // Um MEDEM histórico com o mesmo CPE não pode aparecer nem ser atualizado pelo Excel.
+  const legacyDetails = { ...details, cpe: "PT0002000000000099XX" };
+  const { rows: [legacySale] } = await sql.execute({ sql: "INSERT INTO gold_sales(number, client_id, seller_id, date, status, service, details, created_at) VALUES (?,?,?,'2026-12-30','CONVERTIDO','MEDEM',?,1) RETURNING id", args: ["GE-2026-0080", sale.clientId, goldSeller, JSON.stringify(legacyDetails)] });
+  const legacyId = Number(legacySale.id);
+  await sql.execute({ sql: "INSERT INTO gold_sale_status_history(sale_id,energy,status,changed_on,created_at) VALUES (?,'luz','Proposta MEDEM','2026-12-30',1)", args: [legacyId] });
+  expect((await admin.gold.sales.orders.list()).map((row) => row.id)).not.toContain(legacyId);
+  expect((await admin.gold.sales.clients.list()).find((row) => row.id === sale.clientId)).toMatchObject({ saleCount: 1, activeCount: 1, lastSale: "2026-12-11", saleSellers: String(goldScoped) });
+  expect((await admin.gold.filtragem.run({ source: "crm" })).total).toBe(3);
+  expect((await admin.gold.filtragem.options()).historyStatuses).not.toContain("Proposta MEDEM");
+  await expect(admin.gold.sales.orders.history({ id: legacyId })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(admin.gold.sales.orders.update({ id: legacyId, ownerId: goldSeller, service: "LUZ", details })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  expect(await admin.gold.sales.orders.removeMany({ ids: [legacyId] })).toMatchObject({ count: 0 });
+  await expect(admin.gold.sales.clients.remove({ id: sale.clientId })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  const matching = await admin.gold.sales.orders.importMany({ rows: [{ row: 1, sellerId: goldScoped, service: "LUZ", serviceAuto: true, details: legacyDetails }] });
+  expect(matching[0]).toMatchObject({ ok: true, updated: false });
+  expect((await sql.execute({ sql: "SELECT service FROM gold_sales WHERE id=?", args: [legacyId] })).rows[0]).toMatchObject({ service: "MEDEM" });
 
   const area = admin.commercialAreas;
   let clientMeo = "";
@@ -288,4 +314,16 @@ test("Gold LUZ tem o formulário da folha e reconhece os cabeçalhos na importa�
   expect(fields.filter((field) => field.required).map((field) => field.key)).toEqual(["name", "nif", "contact", "cpe"]);
   const row = prepareRow(["C-001", "2026-12-10", "Cliente", "123456789", "910000001", "OK NOK", "Rua A", "PT0002000000000000XX", "6,9", "Sim", "Não", "CONVERTIDO", "", "Vendedor Gold"], autoMap(headers, true), 2, { gold: true, defaultService: "auto", defaultSellerId: null, today: "2026-12-20", employees: [{ id: 9, name: "Vendedor Gold", status: "ativo" }] });
   expect(row).toMatchObject({ error: null, service: "LUZ", seller: { id: 9 }, details: { signatureDate: "2026-12-10", ncStatus: "OK NOK", ddc: true, fe: false, saleStatus: "CONVERTIDO" } });
+});
+
+
+test("MEDEM faz parte do catálogo Iberdrola, mas não da Gold Energy", () => {
+  expect(getServiceLabels(true)).toEqual(["LUZ", "GÁS", "DUAL", "SOLAR"]);
+  expect(getServiceLabels()).toContain("MEDEM");
+  expect(getSaleForm("MEDEM", true)).toBeNull();
+  expect(getSaleForm("MEDEM")).not.toBeNull();
+  const opts = { defaultService: "auto", defaultSellerId: 1, employees: [{ id: 1, name: "Vendedor", status: "ativo" }], today: "2026-12-25" };
+  expect(prepareRow(["Medem"], ["service"], 2, { ...opts, gold: true }).error).toContain("indisponível");
+  expect(prepareRow([], [], 2, { ...opts, defaultService: "MEDEM", gold: true }).error).toContain("indisponível");
+  expect(prepareRow(["MEDEM"], ["service"], 2, opts).service).toBe("MEDEM");
 });

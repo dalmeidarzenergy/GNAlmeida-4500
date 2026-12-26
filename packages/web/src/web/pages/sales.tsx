@@ -15,7 +15,7 @@ import { MonthYearFilter } from "../components/month-year-filter";
 import { EmployeeFilter } from "../components/employee-filter";
 import { TeamFilter, useTeamIds, useTeamMatcher } from "../components/team-filter";
 import { ServiceFilter } from "../components/service-filter";
-import { SERVICE_LABELS } from "../../api/shared/client-forms";
+import { getServiceLabels } from "../../api/shared/client-forms";
 
 type Order = NonNullable<ReturnType<typeof useOrders>["data"]>[number];
 
@@ -80,7 +80,7 @@ export default function SalesPage() {
   const [team, setTeam] = useState<number | null>(null);
   const teamIds = useTeamIds(team, month || undefined);
   const inTeam = useTeamMatcher(team);
-  const [services, setServices] = useState<string[]>(SERVICE_LABELS);
+  const [services, setServices] = useState<string[]>(() => getServiceLabels(gold));
   const [edit, setEdit] = useState<Order | null | "new">(null);
   const [page, setPage] = useState(1);
 

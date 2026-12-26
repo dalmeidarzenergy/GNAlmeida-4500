@@ -1,5 +1,6 @@
 import { assertOperatorEmployee, iberdrolaStaff, isOperatorDirector, operatorEmployeeId } from "../shared/operator-staff";
 import { z } from "zod";
+import { crmServiceScope, legacyMedem } from "../shared/crm-service-scope";
 import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
 import {
@@ -15,6 +16,7 @@ import {
   SUPPLIER,
   clientTypeFromNif,
   getSaleForm,
+  getServiceLabels,
   validateDetails,
   withCustomSuppliers,
   type Details,
@@ -216,6 +218,13 @@ async function resolveOwner(ctx: Ctx, ownerId: number | null | undefined) {
 
 function createSales(tables: typeof goldCrmTables, gold: boolean) {
   const { clients, sales: salesTbl, salesTargets, saleStatusHistory, leads, leadReports, leadDocuments } = tables;
+  const serviceLabels = getServiceLabels(gold);
+  const serviceInput = z.enum(serviceLabels as [string, ...string[]], { message: `Indique um serviço disponível: ${serviceLabels.join(", ")}.` });
+  const orderInput = saleFormInput.extend({ service: serviceInput });
+  const crmLeadInput = leadInput.extend({ service: serviceInput });
+  const supportedSale = crmServiceScope(gold, salesTbl.service);
+  const supportedLead = crmServiceScope(gold, leads.service);
+  const clientSale = and(sql`s.client_id = ${clients.id}`, crmServiceScope(gold, sql`s.service`));
   const supplier = gold ? "Gold Energy" : SUPPLIER;
   const modes = { clientes: "/clientes", vendas: "/vendas", "clientes-a-tratar": "/clientes-a-tratar", metas: "/metas" } as const;
   type SalesModule = keyof typeof modes;
@@ -243,7 +252,14 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
   const goldScope = async (ctx: Ctx, column: typeof salesTbl.sellerId | typeof clients.ownerId | typeof employees.id) =>
     gold ? salesOwnerScope(ctx, column) : undefined;
   const clientWhere = async (ctx: Ctx, id: number) => and(eq(clients.id, id), await goldScope(ctx, clients.ownerId));
-  const saleWhere = async (ctx: Ctx, id: number) => and(eq(salesTbl.id, id), await goldScope(ctx, salesTbl.sellerId));
+  const saleWhere = async (ctx: Ctx, id: number) => and(eq(salesTbl.id, id), supportedSale, await goldScope(ctx, salesTbl.sellerId));
+  // Eliminar o cliente apagaria também as vendas históricas por cascata.
+  async function assertClientsRemovable(ids: number[]) {
+    if (!gold) return;
+    const [archived] = await db.select({ id: salesTbl.id }).from(salesTbl)
+      .where(and(inArray(salesTbl.clientId, ids), legacyMedem(salesTbl.service))).limit(1);
+    if (archived) throw new ORPCError("BAD_REQUEST", { message: "Não é possível eliminar clientes com vendas arquivadas." });
+  }
   const sendImmediate = (id: number) => gold ? undefined : notifySaleImmediate(id);
   async function storeAttachment(data: Omit<typeof leadDocuments.$inferInsert, "path">, buffer: Buffer) {
     if (!gold) {
@@ -262,7 +278,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
   async function scopedLead(ctx: Ctx, id: number) {
     const own = scopeSeller(ctx);
     const team = await scopeSellerIds(ctx);
-    const [lead] = await db.select().from(leads).where(eq(leads.id, id));
+    const [lead] = await db.select().from(leads).where(and(eq(leads.id, id), supportedLead));
     if (!lead) throw new ORPCError("NOT_FOUND", { message: "Lead não encontrada." });
     const denied = own ? lead.ownerId !== own : team && lead.ownerId != null && !team.includes(lead.ownerId);
     if (denied) throw new ORPCError("NOT_FOUND", { message: "Lead não encontrada." });
@@ -278,7 +294,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
     if (typeof details.cpe === "string" && details.cpe) conds.push(sql`json_extract(${salesTbl.details}, '$.cpe') = ${details.cpe}`);
     if (typeof details.cui === "string" && details.cui) conds.push(sql`json_extract(${salesTbl.details}, '$.cui') = ${details.cui}`);
     if (!conds.length) return undefined;
-    const rows = await db.select().from(salesTbl).where(sql.join(conds, sql` or `)).orderBy(desc(salesTbl.date), desc(salesTbl.id));
+    const rows = await db.select().from(salesTbl).where(and(or(...conds), supportedSale)).orderBy(desc(salesTbl.date), desc(salesTbl.id));
     const contract = contractKey(details.contractNumber);
     return rows.find((r) => {
       const other = contractKey(r.details?.contractNumber);
@@ -421,12 +437,12 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
             ownerId: clients.ownerId,
             ownerName: employees.name,
             createdAt: clients.createdAt,
-            saleCount: sql<number>`(select count(*) from ${salesTbl} as s where s.client_id = ${clients.id})`,
-            activeCount: sql<number>`(select count(*) from ${salesTbl} as s where s.client_id = ${clients.id} and s.status in (${countedSql}))`,
-            lastSale: sql<string | null>`(select max(s.date) from ${salesTbl} as s where s.client_id = ${clients.id})`,
+            saleCount: sql<number>`(select count(*) from ${salesTbl} as s where ${clientSale})`,
+            activeCount: sql<number>`(select count(*) from ${salesTbl} as s where ${clientSale} and s.status in (${countedSql}))`,
+            lastSale: sql<string | null>`(select max(s.date) from ${salesTbl} as s where ${clientSale})`,
             /** Meses (YYYY-MM) com vendas deste cliente e vendedores dessas vendas, para os filtros. */
-            saleMonths: sql<string | null>`(select group_concat(distinct substr(s.date, 1, 7)) from ${salesTbl} as s where s.client_id = ${clients.id})`,
-            saleSellers: sql<string | null>`(select group_concat(distinct s.seller_id) from ${salesTbl} as s where s.client_id = ${clients.id})`,
+            saleMonths: sql<string | null>`(select group_concat(distinct substr(s.date, 1, 7)) from ${salesTbl} as s where ${clientSale})`,
+            saleSellers: sql<string | null>`(select group_concat(distinct s.seller_id) from ${salesTbl} as s where ${clientSale})`,
           })
           .from(clients)
           .leftJoin(employees, eq(employees.id, clients.ownerId))
@@ -456,6 +472,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
       }),
       remove: edit("clientes").input(z.object({ id: z.number() })).handler(async ({ input, context }) => {
         if (gold && await goldScope(context, clients.ownerId)) throw new ORPCError("FORBIDDEN");
+        await assertClientsRemovable([input.id]);
         await db.delete(clients).where(eq(clients.id, input.id));
         return { ok: true };
       }),
@@ -463,6 +480,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
       removeMany: edit("clientes").input(z.object({ ids: z.array(z.number()).min(1).max(2000) })).handler(async ({ input, context }) => {
         if (gold && await goldScope(context, clients.ownerId)) throw new ORPCError("FORBIDDEN");
         const ids = [...new Set(input.ids)];
+        await assertClientsRemovable(ids);
         await db.delete(clients).where(inArray(clients.id, ids));
         return { ok: true, count: ids.length };
       }),
@@ -493,11 +511,11 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
           .from(salesTbl)
           .innerJoin(clients, eq(clients.id, salesTbl.clientId))
           .leftJoin(employees, eq(employees.id, salesTbl.sellerId))
-          .where(scope)
+          .where(and(scope, supportedSale))
           .orderBy(desc(salesTbl.date), desc(salesTbl.id));
       }),
       /** Nova venda IBERDROLA: grava o formulário completo; o cliente é reutilizado (id ou NIF) ou criado. */
-      create: edit("vendas").input(saleFormInput).handler(async ({ input, context }) => {
+      create: edit("vendas").input(orderInput).handler(async ({ input, context }) => {
         const ownerId = await resolveCrmOwner(context, input.ownerId);
         const { core, details, status, date } = splitSaleForm(input.service, input.details, await saleFormWithCustom(input.service));
         const sellerId = ownerId ?? null;
@@ -512,7 +530,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
         await sendImmediate(row.id);
         return row;
       }),
-      update: edit("vendas").input(saleFormInput.extend({ id: z.number() })).handler(async ({ input, context }) => {
+      update: edit("vendas").input(orderInput.extend({ id: z.number() })).handler(async ({ input, context }) => {
         const own = scopeSeller(context);
         const where = gold ? await saleWhere(context, input.id) : own ? and(eq(salesTbl.id, input.id), eq(salesTbl.sellerId, own)) : eq(salesTbl.id, input.id);
         const [existing] = await db.select().from(salesTbl).where(where);
@@ -610,6 +628,12 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
         .handler(async ({ input, context }) => {
           if (gold && context.role !== "admin") throw new ORPCError("FORBIDDEN");
           if (input.changedOn > todayLisbon()) throw new ORPCError("BAD_REQUEST", { message: "A data não pode ser no futuro." });
+          if (gold) {
+            const [row] = await db.select({ saleId: saleStatusHistory.saleId }).from(saleStatusHistory)
+              .innerJoin(salesTbl, eq(salesTbl.id, saleStatusHistory.saleId))
+              .where(and(eq(saleStatusHistory.id, input.id), supportedSale));
+            if (!row) throw new ORPCError("NOT_FOUND");
+          }
           await db.update(saleStatusHistory).set({ changedOn: input.changedOn }).where(eq(saleStatusHistory.id, input.id));
           return { ok: true };
         }),
@@ -636,6 +660,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
             const seller = activeSellers.find((s) => s.id === r.sellerId);
             if (!seller) throw new ORPCError("BAD_REQUEST", { message: "Vendedor não encontrado ou não está ativo." });
             if (r.statusDate && r.statusDate > today) throw new ORPCError("BAD_REQUEST", { message: "A data do estado não pode ser no futuro." });
+            if (!serviceLabels.includes(r.service)) throw new ORPCError("BAD_REQUEST", { message: `Serviço "${r.service}" indisponível para este operador.` });
             const existing = await findByMeter(r.details);
             const service = existing && r.serviceAuto && existing.service ? existing.service : r.service;
             // Numa venda existente, os valores do Excel substituem os atuais; o que não veio no Excel mantém-se.
@@ -690,6 +715,10 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
       removeMany: edit("vendas").input(z.object({ ids: z.array(z.number()).min(1).max(2000) })).handler(async ({ input, context }) => {
         if (gold && context.role !== "admin") throw new ORPCError("FORBIDDEN");
         const ids = [...new Set(input.ids)];
+        if (gold) {
+          const removed = await db.delete(salesTbl).where(and(inArray(salesTbl.id, ids), supportedSale)).returning({ id: salesTbl.id });
+          return { ok: true, count: removed.length };
+        }
         await db.delete(salesTbl).where(inArray(salesTbl.id, ids));
         return { ok: true, count: ids.length };
       }),
@@ -731,7 +760,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
           })
           .from(leads)
           .leftJoin(employees, eq(employees.id, leads.ownerId))
-          .where(scope ? and(sql`${leads.convertedAt} is null`, scope) : sql`${leads.convertedAt} is null`)
+          .where(and(sql`${leads.convertedAt} is null`, scope, supportedLead))
           .orderBy(desc(leads.createdAt), desc(leads.id));
       }),
       /** Ficha completa de uma lead (com os anexos). */
@@ -740,7 +769,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
         const documents = await db.select().from(leadDocuments).where(eq(leadDocuments.leadId, lead.id)).orderBy(desc(leadDocuments.id));
         return { ...lead, documents };
       }),
-      create: edit("clientes-a-tratar").input(leadInput).handler(async ({ input, context }) => {
+      create: edit("clientes-a-tratar").input(crmLeadInput).handler(async ({ input, context }) => {
         const ownerId = await resolveCrmOwner(context, input.ownerId);
         const core = leadCore(input.details, input.email);
         const [row] = await db
@@ -758,7 +787,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
         return row;
       }),
       update: edit("clientes-a-tratar")
-        .input(leadInput.extend({ id: z.number() }))
+        .input(crmLeadInput.extend({ id: z.number() }))
         .handler(async ({ input, context }) => {
           const lead = await scopedLead(context, input.id);
           const ownerId = scopeSeller(context) ? lead.ownerId : await resolveCrmOwner(context, input.ownerId);
@@ -843,7 +872,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
           .handler(async ({ input, context }) => {
             const own = scopeSeller(context);
             const teamScope = await scopeSellerIds(context);
-            const conds: any[] = [];
+            const conds: any[] = supportedLead ? [supportedLead] : [];
             if (own) conds.push(eq(leads.ownerId, own));
             else if (teamScope) conds.push(inArray(leads.ownerId, teamScope.length ? teamScope : [-1]));
             if (input?.ownerId) conds.push(eq(leads.ownerId, input.ownerId));
@@ -1007,7 +1036,7 @@ function createSales(tables: typeof goldCrmTables, gold: boolean) {
         const achieved = await db
           .select({ sellerId: salesTbl.sellerId, n: sql<number>`count(*)` })
           .from(salesTbl)
-          .where(and(like(salesTbl.date, `${input.month}%`), inArray(salesTbl.status, COUNTED)))
+          .where(and(like(salesTbl.date, `${input.month}%`), inArray(salesTbl.status, COUNTED), supportedSale))
           .groupBy(salesTbl.sellerId);
         return Promise.all(sellers.map(async (s) => {
           const t = targets.find((x) => x.sellerId === s.id)?.target ?? 0;

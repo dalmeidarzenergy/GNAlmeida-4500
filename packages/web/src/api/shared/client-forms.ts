@@ -24,6 +24,11 @@ export const SERVICES = [
   { label: "MEDEM", hint: "Propostas à Medida" },
 ] as const;
 export const SERVICE_LABELS: string[] = SERVICES.map((s) => s.label);
+const GOLD_SERVICES = SERVICES.filter((service) => service.label !== "MEDEM");
+const GOLD_SERVICE_LABELS: string[] = GOLD_SERVICES.map((s) => s.label);
+
+export const getServices = (gold = false) => gold ? GOLD_SERVICES : SERVICES;
+export const getServiceLabels = (gold = false) => gold ? GOLD_SERVICE_LABELS : SERVICE_LABELS;
 
 /** Particular se o NIF começar por 1, 2 ou 3; caso contrário, empresa. */
 export const clientTypeFromNif = (nif?: string | null): "empresa" | "particular" => (/^[123]/.test(nif ?? "") ? "particular" : "empresa");
@@ -242,7 +247,7 @@ export const GOLD_LUZ_FORM: FieldDef[] = [
 ];
 
 export function getSaleForm(service?: string | null, gold = false) {
-  if (!service || !SERVICE_LABELS.includes(service)) return null;
+  if (!service || !getServiceLabels(gold).includes(service)) return null;
   if (isGoldLuz(service, gold)) return GOLD_LUZ_FORM;
   const form = SALE_FORMS[service] ?? BASE_SALE_FORM;
   return gold ? form.filter((field) => !Object.hasOwn(CAMPAIGN_FIELDS, field.key)) : form;

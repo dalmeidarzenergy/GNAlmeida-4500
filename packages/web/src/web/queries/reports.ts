@@ -37,7 +37,7 @@ export const useMedemReport = (
   place: { district?: string | null; municipality?: string | null } = {},
 ) =>
   useQuery(
-    useReportsApi().medem.queryOptions({
+    orpc.reports.medem.queryOptions({
       input: { months, month, sellerId, teamId, district: place.district || null, municipality: place.municipality || null },
       placeholderData: (prev) => prev,
     }),

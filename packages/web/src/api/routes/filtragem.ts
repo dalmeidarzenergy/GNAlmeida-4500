@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { crmServiceScope } from "../shared/crm-service-scope";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
 import { goldModule } from "../../shared/navigation";
@@ -189,6 +190,8 @@ function cropTimelines(
 
 function createFiltragem(tables: Pick<typeof goldCrmTables, "clients" | "sales" | "saleStatusHistory">, gold: boolean) {
   const { clients, sales, saleStatusHistory } = tables;
+  const goldSalesScope = async (context: Parameters<typeof operatorOwnerScope>[0]) =>
+    gold ? and(await operatorOwnerScope(context, "goldenergy", sales.sellerId), crmServiceScope(gold, sales.service)) : undefined;
   const view = requireView(gold ? goldModule("/filtragem") : "filtragem");
   return {
     /** Opcoes que alimentam os filtros: colaboradores, meses carregados, estados e equipas. */
@@ -206,13 +209,13 @@ function createFiltragem(tables: Pick<typeof goldCrmTables, "clients" | "sales" 
       const autoRows = gold ? [] : await db.selectDistinct({ estado: iberdrolaRows.estado }).from(iberdrolaRows);
       const autoStatuses = autoRows.map((r) => r.estado).filter((s): s is string => !!s).sort();
 
-      const crmRows = await db.selectDistinct({ status: sales.status }).from(sales).where(gold ? await operatorOwnerScope(context, "goldenergy", sales.sellerId) : undefined);
+      const crmRows = await db.selectDistinct({ status: sales.status }).from(sales).where(await goldSalesScope(context));
       const salesStatuses = crmRows.map((r) => r.status).filter(Boolean).sort();
 
       // Estados que ja existiram no historico (podem ja nao estar em uso).
       const histRows = gold
         ? await db.selectDistinct({ status: saleStatusHistory.status }).from(saleStatusHistory)
-            .innerJoin(sales, eq(sales.id, saleStatusHistory.saleId)).where(await operatorOwnerScope(context, "goldenergy", sales.sellerId))
+            .innerJoin(sales, eq(sales.id, saleStatusHistory.saleId)).where(await goldSalesScope(context))
         : await db.selectDistinct({ status: saleStatusHistory.status }).from(saleStatusHistory);
       const historyStatuses = histRows.map((r) => r.status).filter(Boolean).sort();
 
@@ -229,6 +232,9 @@ function createFiltragem(tables: Pick<typeof goldCrmTables, "clients" | "sales" 
       .input(filterInput)
       .handler(async ({ context, input }) => {
         if (gold && input.source !== "crm") throw new ORPCError("BAD_REQUEST", { message: "A Gold Energy só usa vendas do CRM." });
+        if (gold && input.services.some((service) => normService(service) === "MEDEM")) {
+          throw new ORPCError("BAD_REQUEST", { message: "Serviço indisponível para este operador." });
+        }
         const empty = {
           total: 0,
           rows: [],
@@ -314,10 +320,10 @@ function createFiltragem(tables: Pick<typeof goldCrmTables, "clients" | "sales" 
               status: sales.status,
               service: sales.service,
             })
-            .from(sales).where(gold ? await operatorOwnerScope(context, "goldenergy", sales.sellerId) : undefined);
+            .from(sales).where(await goldSalesScope(context));
 
           const clientNames = gold ? new Map((await db.select({ id: sales.id, name: clients.name }).from(sales)
-            .innerJoin(clients, eq(clients.id, sales.clientId)).where(await operatorOwnerScope(context, "goldenergy", sales.sellerId)))
+            .innerJoin(clients, eq(clients.id, sales.clientId)).where(await goldSalesScope(context)))
             .map(({ id, name }) => [id, name])) : undefined;
           const nameById = nameByIdRef;
           const hist = await db
